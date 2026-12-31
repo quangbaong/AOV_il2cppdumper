@@ -43,11 +43,13 @@ Kết quả khi kéo thả nằm tại `<thư mục file>\<tên gói>_dumped\<ab
 
 ## Cách 2 — Dump qua LDPlayer (dự phòng)
 
-1. Mở game vào sảnh, chạy `Dump_Lib_And_Metadata.bat`.
+1. Mở game (từ màn hình đăng nhập trở đi để loader đã giải mã thư viện), chạy `Dump_Lib_And_Metadata.bat`.
 2. Mở GUI, chọn `libil2cpp.so`, `global-metadata.dat` và thư mục đầu ra.
 3. Bấm **Bắt đầu Dump** để xuất DummyDll và các file dump.
 
 Script LDPlayer giữ nguyên metadata gốc; GUI tự giải mã header trong bộ nhớ. Các default value chưa giải được giữ bằng `MetadataOffset` và được báo trong log.
+
+Script tự chọn gói đang chạy trong LDPlayer (`com.garena.game.kgid` hoặc `com.garena.game.kgvn`), sau đó chép `.rodata` và `.text` đã được game giải mã trong RAM vào `libil2cpp.so`. Cách này đọc được các bảng RGCTX bị ACE che trong file APK tĩnh; log của bản dump đầy đủ sẽ không còn cảnh báo bỏ qua RGCTX.
 
 DLL là stub để xem cấu trúc/địa chỉ. Repo không chứa dữ liệu game hoặc kết quả dump.
 

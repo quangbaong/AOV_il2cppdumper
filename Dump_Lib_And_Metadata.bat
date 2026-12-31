@@ -4,7 +4,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$outDir = '%~dp0'.TrimEn
 pause
 exit /b
 $ErrorActionPreference = "Continue"
-$pkg = "com.garena.game.kgvn"
+$pkgCandidates = @("com.garena.game.kgid", "com.garena.game.kgvn")
 $adbCandidates = @(
     (Get-Process adb -ErrorAction SilentlyContinue | Select-Object -First 1).Path,
     (Get-Process dnplayer -ErrorAction SilentlyContinue | ForEach-Object { Join-Path (Split-Path $_.Path) "adb.exe" } | Select-Object -First 1),
@@ -25,10 +25,24 @@ Write-Host "[*] Su dung thiet bi: $dev" -ForegroundColor Cyan
 & $adb -s $dev root | Out-Null
 & $adb -s $dev wait-for-device
 
+# Chon goi dang chay; neu khong co thi chon goi da cai dat (uu tien kgid 1.65+)
+$installedPkgs = @()
+foreach ($p in $pkgCandidates) {
+    $pmPath = (& $adb -s $dev shell "pm path $p" 2>$null | Out-String).Trim()
+    if ($pmPath) { $installedPkgs += $p }
+}
+$runningPkg = $null
+foreach ($p in $installedPkgs) {
+    $pidNow = (& $adb -s $dev shell "pidof $p" 2>$null | Out-String).Trim()
+    if ($pidNow) { $runningPkg = $p; break }
+}
+$pkg = if ($runningPkg) { $runningPkg } elseif ($installedPkgs.Count -gt 0) { $installedPkgs[0] } else { "com.garena.game.kgid" }
+Write-Host "[*] Goi game: $pkg" -ForegroundColor Cyan
+
 $remoteLib = (& $adb -s $dev shell "find /data/data/$pkg/files/Resources -name libil2cpp.so 2>/dev/null" | Select-Object -First 1)
 if ($remoteLib) { $remoteLib = $remoteLib.Trim() }
 if (-not $remoteLib) {
-    Write-Host "[!] Khong tim thay libil2cpp.so! Hay mo game Lien Quan it nhat 1 lan." -ForegroundColor Red
+    Write-Host "[!] Khong tim thay libil2cpp.so cua $pkg! Hay mo game it nhat 1 lan." -ForegroundColor Red
     exit 1
 }
 $resRoot = $remoteLib -replace "/arm[^/]+/libil2cpp\.so$", ""
@@ -87,21 +101,21 @@ if ($pidStr) {
         }
     }
     if ($baseAddr -gt 0) {
+        $pageSize = [int64]4096
         $roStart  = [int64]0x1600000
-        $roLen    = [int]($ph_ro.filesz - $roStart)
-        $roAddrAl = [int64]([Math]::Floor(($baseAddr + $roStart) / 65536) * 65536)
-        $roPad    = [int](($baseAddr + $roStart) - $roAddrAl)
-        $roSkip   = [int64]($roAddrAl / 65536)
-        $roCnt    = [int64]([Math]::Floor(($roLen + $roPad + 65535) / 65536))
+        $roLen    = [int64]($ph_ro.filesz - $roStart)
+        $roReadAddr = [int64]($baseAddr + $roStart)
+        $roSkip   = [int64]($roReadAddr / $pageSize)
+        $roCnt    = [int64]([Math]::Ceiling($roLen / $pageSize))
 
-        $txAddrAl = [int64]([Math]::Floor(($baseAddr + $ph_tx.vaddr) / 65536) * 65536)
-        $txPad    = [int](($baseAddr + $ph_tx.vaddr) - $txAddrAl)
-        $txLen    = [int]$ph_tx.filesz
-        $txSkip   = [int64]($txAddrAl / 65536)
-        $txCnt    = [int64]([Math]::Floor(($txLen + $txPad + 65535) / 65536))
+        $txPageVaddr = [int64]([Math]::Floor($ph_tx.vaddr / $pageSize) * $pageSize)
+        $txPad    = [int64]($ph_tx.vaddr - $txPageVaddr)
+        $txReadAddr = [int64]($baseAddr + $txPageVaddr)
+        $txSkip   = [int64]($txReadAddr / $pageSize)
+        $txCnt    = [int64]([Math]::Ceiling(($txPad + $ph_tx.filesz) / $pageSize))
 
         Write-Host "[*] Dang giai ma .rodata & .text cua libil2cpp.so..." -ForegroundColor Cyan
-        & $adb -s $dev shell "toybox dd if=/proc/$gamePid/mem of=/data/local/tmp/ro.bin bs=65536 skip=$roSkip count=$roCnt 2>/dev/null && toybox dd if=/proc/$gamePid/mem of=/data/local/tmp/tx.bin bs=65536 skip=$txSkip count=$txCnt 2>/dev/null"
+        & $adb -s $dev shell "toybox dd if=/proc/$gamePid/mem of=/data/local/tmp/ro.bin bs=$pageSize skip=$roSkip count=$roCnt 2>/dev/null && toybox dd if=/proc/$gamePid/mem of=/data/local/tmp/tx.bin bs=$pageSize skip=$txSkip count=$txCnt 2>/dev/null"
         $roTmp = Join-Path $outDir "ro.bin"
         $txTmp = Join-Path $outDir "tx.bin"
         & $adb -s $dev pull /data/local/tmp/ro.bin $roTmp | Out-Null
@@ -110,12 +124,16 @@ if ($pidStr) {
 
         $roData = [System.IO.File]::ReadAllBytes($roTmp)
         $txData = [System.IO.File]::ReadAllBytes($txTmp)
-        [Array]::Copy($roData, $roPad, $libBytes, [int]$roStart, $roLen)
-        [Array]::Copy($txData, $txPad, $libBytes, [int]$ph_tx.offset, $txLen)
+        if ($roData.Length -ge $roLen -and $txData.Length -ge ($txPad + $ph_tx.filesz)) {
+            [Array]::Copy($roData, 0, $libBytes, [int]$roStart, [int]$roLen)
+            [Array]::Copy($txData, [int]$txPad, $libBytes, [int]$ph_tx.offset, [int]$ph_tx.filesz)
+            [System.IO.File]::WriteAllBytes($outLib, $libBytes)
+            Write-Host "[+] Da giai ma hoan tat libil2cpp.so!" -ForegroundColor Green
+        } else {
+            Write-Host "[!] Du lieu RAM khong day du, giu nguyen libil2cpp.so tinh." -ForegroundColor Red
+        }
         Remove-Item -Force $roTmp, $txTmp -ErrorAction SilentlyContinue
-        [System.IO.File]::WriteAllBytes($outLib, $libBytes)
-        Write-Host "[+] Da giai ma hoan tat libil2cpp.so!" -ForegroundColor Green
     }
 }
 Write-Host "`n[OK] Hoan tat! Mo Start_Dumper.bat hoac Il2CppDumper GUI.exe, chon file va bam Start Dump." -ForegroundColor Yellow
-Write-Host "       Voi APK/XAPK thi khong can LDPlayer: keo tha file APK/XAPK thang vao nut Start Dump." -ForegroundColor Cyan
+Write-Host "       Co the chon truc tiep APK/XAPK tai o Binary / APK de dump." -ForegroundColor DarkGray
