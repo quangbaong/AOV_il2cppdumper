@@ -41,33 +41,9 @@ Write-Host "[*] Dang keo libil2cpp.so va global-metadata.dat ve may..." -Foregro
 & $adb -s $dev pull $remoteLib $outLib
 & $adb -s $dev pull $remoteMeta $outMeta
 
-# Giai ma 256 bytes dau cua global-metadata.dat (0xEAB11BAF -> 0xFAB11BAF, v29)
-$metaBytes = [System.IO.File]::ReadAllBytes($outMeta)
-$magic = [int64][System.BitConverter]::ToUInt32($metaBytes, 0)
-if ($magic -eq 0xEAB11BAFL) {
-    $inHdr = New-Object uint32[] 64
-    $outHdr = New-Object uint32[] 64
-    for ($i = 0; $i -lt 64; $i++) {
-        $inHdr[$i] = [System.BitConverter]::ToUInt32($metaBytes, $i * 4)
-        $outHdr[$i] = $inHdr[$i]
-    }
-    $map = @(4, 8, 12, 16, 20, 6, 10, 14, 18, 22, 2, 48, 46, 44, 42, 24, 28, 32, 36, 40, 26, 30, 34, 38)
-    for ($k = 0; $k -lt 24; $k++) {
-        $inIdx  = 2 + (2 * $k)
-        $outIdx = $map[$k]
-        $v0 = [int64]$inHdr[$inIdx]
-        $v1 = [int64]$inHdr[$inIdx + 1]
-        $outHdr[$outIdx]     = [uint32]((($v0 - (3 * $k)) -band 0xFFFFFFFFL) -bxor (0x00A8C72DL + $k))
-        $outHdr[$outIdx + 1] = [uint32]((($v1 - (7 * $k)) -band 0xFFFFFFFFL) -bxor (0x00A8C72DL + (2 * $k)))
-    }
-    $outHdr[0] = [uint32]0xFAB11BAFL
-    $outHdr[1] = [uint32]29
-    for ($i = 0; $i -lt 64; $i++) {
-        [Array]::Copy([System.BitConverter]::GetBytes($outHdr[$i]), 0, $metaBytes, $i * 4, 4)
-    }
-    [System.IO.File]::WriteAllBytes($outMeta, $metaBytes)
-    Write-Host "[+] Da giai ma global-metadata.dat (0xFAB11BAF, v29)" -ForegroundColor Green
-}
+# Giai ma header metadata duoc GUI tu dong xu ly (ho tro ca layout cu va layout 1.65+),
+# nen file goc 0xEAB11BAF giu nguyen de tranh giai ma sai phien ban.
+Write-Host "[*] Giu nguyen metadata goc; GUI se tu giai ma header 0xEAB11BAF trong bo nho." -ForegroundColor Cyan
 
 # Lay .rodata va .text da giai ma tu RAM cua game
 $pidStr = (& $adb -s $dev shell "pidof $pkg" 2>$null | Out-String).Trim()
@@ -142,3 +118,4 @@ if ($pidStr) {
     }
 }
 Write-Host "`n[OK] Hoan tat! Mo Start_Dumper.bat hoac Il2CppDumper GUI.exe, chon file va bam Start Dump." -ForegroundColor Yellow
+Write-Host "       Voi APK/XAPK thi khong can LDPlayer: keo tha file APK/XAPK thang vao nut Start Dump." -ForegroundColor Cyan

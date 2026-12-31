@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,19 +204,43 @@ namespace Il2CppDumper
 
         public (string, string) GetMethodSpecName(Il2CppMethodSpec methodSpec, bool addNamespace = false)
         {
+            if (methodSpec == null ||
+                methodSpec.methodDefinitionIndex < 0 ||
+                methodSpec.methodDefinitionIndex >= metadata.methodDefs.Length)
+            {
+                return ("?", "?");
+            }
             var methodDef = metadata.methodDefs[methodSpec.methodDefinitionIndex];
+            if (methodDef.declaringType < 0 || methodDef.declaringType >= metadata.typeDefs.Length)
+            {
+                return ("?", "?");
+            }
             var typeDef = metadata.typeDefs[methodDef.declaringType];
             var typeName = GetTypeDefName(typeDef, addNamespace, false);
             if (methodSpec.classIndexIndex != -1)
             {
-                var classInst = il2Cpp.genericInsts[methodSpec.classIndexIndex];
-                typeName += GetGenericInstParams(classInst);
+                if (methodSpec.classIndexIndex >= 0 && methodSpec.classIndexIndex < il2Cpp.genericInsts.Length)
+                {
+                    var classInst = il2Cpp.genericInsts[methodSpec.classIndexIndex];
+                    typeName += GetGenericInstParams(classInst);
+                }
+                else
+                {
+                    typeName += "<invalid>";
+                }
             }
             var methodName = metadata.GetStringFromIndex(methodDef.nameIndex);
             if (methodSpec.methodIndexIndex != -1)
             {
-                var methodInst = il2Cpp.genericInsts[methodSpec.methodIndexIndex];
-                methodName += GetGenericInstParams(methodInst);
+                if (methodSpec.methodIndexIndex >= 0 && methodSpec.methodIndexIndex < il2Cpp.genericInsts.Length)
+                {
+                    var methodInst = il2Cpp.genericInsts[methodSpec.methodIndexIndex];
+                    methodName += GetGenericInstParams(methodInst);
+                }
+                else
+                {
+                    methodName += "<invalid>";
+                }
             }
             return (typeName, methodName);
         }
@@ -225,11 +249,11 @@ namespace Il2CppDumper
         {
             var classInstPointer = 0ul;
             var methodInstPointer = 0ul;
-            if (methodSpec.classIndexIndex != -1)
+            if (methodSpec.classIndexIndex >= 0 && methodSpec.classIndexIndex < il2Cpp.genericInstPointers.Length)
             {
                 classInstPointer = il2Cpp.genericInstPointers[methodSpec.classIndexIndex];
             }
-            if (methodSpec.methodIndexIndex != -1)
+            if (methodSpec.methodIndexIndex >= 0 && methodSpec.methodIndexIndex < il2Cpp.genericInstPointers.Length)
             {
                 methodInstPointer = il2Cpp.genericInstPointers[methodSpec.methodIndexIndex];
             }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -250,13 +250,23 @@ namespace Il2CppDumper
                                 }
                                 if (config.DumpMethodOffset)
                                 {
-                                    var methodPointer = il2Cpp.GetMethodPointer(imageName, methodDef);
-                                    if (!isAbstract && methodPointer > 0)
+                                    bool wroteMethodPointer = false;
+                                    try
                                     {
-                                        var fixedMethodPointer = il2Cpp.GetRVA(methodPointer);
-                                        writer.Write("\t// RVA: 0x{0:X} Offset: 0x{1:X} VA: 0x{2:X}", fixedMethodPointer, il2Cpp.MapVATR(methodPointer), methodPointer);
+                                        var methodPointer = il2Cpp.GetMethodPointer(imageName, methodDef);
+                                        if (!isAbstract && methodPointer > 0)
+                                        {
+                                            var fixedMethodPointer = il2Cpp.GetRVA(methodPointer);
+                                            writer.Write("\t// RVA: 0x{0:X} Offset: 0x{1:X} VA: 0x{2:X}", fixedMethodPointer, il2Cpp.MapVATR(methodPointer), methodPointer);
+                                            wroteMethodPointer = true;
+                                        }
                                     }
-                                    else
+                                    catch
+                                    {
+                                        // A protected image can leave a method pointer outside
+                                        // the mapped segments. Keep the method metadata visible.
+                                    }
+                                    if (!wroteMethodPointer)
                                     {
                                         writer.Write("\t// RVA: -1 Offset: -1");
                                     }
@@ -358,15 +368,23 @@ namespace Il2CppDumper
                                 if (il2Cpp.methodDefinitionMethodSpecs.TryGetValue(i, out var methodSpecs))
                                 {
                                     writer.Write("\t/* GenericInstMethod :\n");
-                                    var groups = methodSpecs.GroupBy(x => il2Cpp.methodSpecGenericMethodPointers[x]);
+                                    var groups = methodSpecs.GroupBy(x =>
+                                        il2Cpp.methodSpecGenericMethodPointers.TryGetValue(x, out var pointer) ? pointer : 0ul);
                                     foreach (var group in groups)
                                     {
                                         writer.Write("\t|\n");
                                         var genericMethodPointer = group.Key;
                                         if (genericMethodPointer > 0)
                                         {
-                                            var fixedPointer = il2Cpp.GetRVA(genericMethodPointer);
-                                            writer.Write($"\t|-RVA: 0x{fixedPointer:X} Offset: 0x{il2Cpp.MapVATR(genericMethodPointer):X} VA: 0x{genericMethodPointer:X}\n");
+                                            try
+                                            {
+                                                var fixedPointer = il2Cpp.GetRVA(genericMethodPointer);
+                                                writer.Write($"\t|-RVA: 0x{fixedPointer:X} Offset: 0x{il2Cpp.MapVATR(genericMethodPointer):X} VA: 0x{genericMethodPointer:X}\n");
+                                            }
+                                            catch
+                                            {
+                                                writer.Write("\t|-RVA: -1 Offset: -1\n");
+                                            }
                                         }
                                         else
                                         {

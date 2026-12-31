@@ -1,4 +1,4 @@
-﻿using Bluegrams.Application;
+using Bluegrams.Application;
 using Il2CppDumper.Forms;
 using Il2CppDumper.Properties;
 using Il2CppDumper.Utils;
@@ -36,6 +36,27 @@ namespace Il2CppDumper
         private static Config config;
         public static MainForm main { get; private set; }
         string appVersion = null;
+        public static readonly DependencyProperty VersionTextProperty =
+            DependencyProperty.Register(nameof(VersionText), typeof(string), typeof(MainForm), new PropertyMetadata(string.Empty));
+        public string VersionText
+        {
+            get { return (string)GetValue(VersionTextProperty); }
+            set { SetValue(VersionTextProperty, value); }
+        }
+        private static readonly SolidColorBrush ReadyStatusBrush = MakeLogBrush(0x47, 0xE0, 0xA0);
+        private static readonly SolidColorBrush BusyStatusBrush = MakeLogBrush(0xF4, 0xC5, 0x6A);
+        private static readonly SolidColorBrush WarningLogBrush = MakeLogBrush(0xF4, 0xC5, 0x6A);
+        private static readonly SolidColorBrush SuccessLogBrush = MakeLogBrush(0x6E, 0xE7, 0xB7);
+        private static readonly SolidColorBrush ErrorLogBrush = MakeLogBrush(0xFF, 0x9A, 0x7A);
+        private static readonly SolidColorBrush FatalLogBrush = MakeLogBrush(0xFF, 0x8A, 0x9A);
+        private static readonly SolidColorBrush AccentLogBrush = MakeLogBrush(0x67, 0xE8, 0xF9);
+
+        private static SolidColorBrush MakeLogBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
 
         //string basePath = AppDomain.CurrentDomain.BaseDirectory;
         private readonly string exePath;
@@ -70,7 +91,7 @@ namespace Il2CppDumper
             //Get version
             string[] versionArray = Assembly.GetExecutingAssembly().GetName().Version.ToString().Split('.');
             appVersion = string.Join(".", versionArray.Take(3));
-            versionTxt.Text = "v" + appVersion;
+            VersionText = "v" + appVersion;
 
             //Load configs
             //https://github.com/Bluegrams/SettingsProviders
@@ -82,6 +103,7 @@ namespace Il2CppDumper
             datFileTxtBox.Text = Settings.Default.DatFileTxtBox;
             outputTxtBox.Text = Settings.Default.OutputTxtBox;
             androArch.SelectedIndex = Settings.Default.AndroArch;
+            UpdateInputMode();
 
             updateChkBox.IsChecked = Settings.Default.CheckForUpdate;
             autoSetDirCheck.IsChecked = Settings.Default.AutoSetDir;
@@ -195,6 +217,7 @@ namespace Il2CppDumper
             }
             var version = config.ForceIl2CppVersion ? config.ForceVersion : metadata.Version;
             il2Cpp.SetProperties(version, metadata.metadataUsagesCount);
+            il2Cpp.SetImageHints(metadata);
             Log($"Il2Cpp Version: {il2Cpp.Version}");
             if (config.ForceDump || il2Cpp.CheckDump())
             {
@@ -584,6 +607,80 @@ namespace Il2CppDumper
             }).ConfigureAwait(false);
         }
 
+        private static bool IsAndroidPackageFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+            return Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".apk" or ".apks" or ".xapk" or ".apkm" or ".zip" => true,
+                _ => false
+            };
+        }
+
+        private async Task DumpAndroidPackageAsync(string file, string outputPath)
+        {
+            await Task.Factory.StartNew(() =>
+            {
+                string packageWork = Path.Combine(tempPath, "package");
+                string fullOutput = Path.GetFullPath(outputPath);
+                if (!fullOutput.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                {
+                    fullOutput += Path.DirectorySeparatorChar;
+                }
+                Directory.CreateDirectory(fullOutput);
+                try
+                {
+                    Log($"Direct Android package dump: {Path.GetFileName(file)}");
+                    var result = ApkPackageExtractor.Extract(
+                        file,
+                        packageWork,
+                        Path.Combine(basePath, "tools"),
+                        Settings.Default.AndroArch,
+                        message => Log(message));
+
+                    if (Settings.Default.ExtDatChkBox)
+                    {
+                        File.Copy(result.MetadataPath,
+                            Path.Combine(fullOutput, "global-metadata.dat"), true);
+                    }
+
+                    foreach (var binary in result.Binaries)
+                    {
+                        string archPath = Path.Combine(fullOutput, binary.Abi);
+                        Directory.CreateDirectory(archPath);
+                        if (Settings.Default.ExtBinaryChkBox)
+                        {
+                            File.Copy(binary.Path, Path.Combine(archPath, "libil2cpp.so"), true);
+                        }
+                        Dumper(binary.Path, result.MetadataPath,
+                            archPath + Path.DirectorySeparatorChar);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("[!] Direct APK/XAPK dump failed: " + ex.Message, Brushes.Orange);
+                    Debug.WriteLine(ex.ToString());
+                }
+                finally
+                {
+                    try
+                    {
+                        if (Directory.Exists(packageWork))
+                        {
+                            Directory.Delete(packageWork, true);
+                        }
+                    }
+                    catch
+                    {
+                        // Best effort; tempPath is cleared on the next launch.
+                    }
+                }
+            });
+        }
+
         //Copy python scripts after dump successfully
         private void CopyScripts(string outputPath)
         {
@@ -669,12 +766,19 @@ namespace Il2CppDumper
         #region Logging
         public static void Log(string text)
         {
-            main.Log(text);
+            if (main != null)
+                main.Log(text);
+            else
+                Console.WriteLine(text);
         }
 
         public static void Log(string text, object text2)
         {
-            main.Log(string.Format(text, text2));
+            string message = string.Format(text, text2);
+            if (main != null)
+                main.Log(message);
+            else
+                Console.WriteLine(message);
         }
 
         //Color list /*http://www.flounder.com/csharp_color_table.htm*/
@@ -700,18 +804,40 @@ namespace Il2CppDumper
 
         void PrintLog(string text, SolidColorBrush color = null)
         {
-            if (color != null)
+            Paragraph paragraph = new Paragraph();
+            paragraph.Inlines.Add(new Run(text) { Foreground = ThemedLogBrush(color) });
+            LogBox.Document.Blocks.Add(paragraph);
+        }
+
+        private static SolidColorBrush ThemedLogBrush(SolidColorBrush color)
+        {
+            if (color == null)
             {
-                Paragraph paragraph = new Paragraph();
-                paragraph.Inlines.Add(new Run(text) { Foreground = color });
-                LogBox.Document.Blocks.Add(paragraph);
+                return null;
             }
-            else
+
+            System.Windows.Media.Color c = color.Color;
+            if (c == Brushes.Yellow.Color)
             {
-                Paragraph paragraph = new Paragraph();
-                paragraph.Inlines.Add(new Run(text));
-                LogBox.Document.Blocks.Add(paragraph);
+                return WarningLogBrush;
             }
+            if (c == Brushes.Chartreuse.Color || c == Brushes.Lime.Color)
+            {
+                return SuccessLogBrush;
+            }
+            if (c == Brushes.Orange.Color)
+            {
+                return ErrorLogBrush;
+            }
+            if (c == Brushes.Red.Color)
+            {
+                return FatalLogBrush;
+            }
+            if (c == Brushes.PaleTurquoise.Color)
+            {
+                return AccentLogBrush;
+            }
+            return color;
         }
         #endregion
 
@@ -745,12 +871,17 @@ namespace Il2CppDumper
         #endregion
 
         #region Window handlers
-        private bool _actionButtonsEnabled;
+        private bool _actionButtonsEnabled = true;
         internal bool ActionButtonsEnabled
         {
             set
             {
-                startBtn.Content = value ? "Start Dump" : "Dumping...";
+                _actionButtonsEnabled = value;
+                startBtnText.Text = value ? "Bắt đầu Dump" : "Đang xử lý...";
+                System.Windows.Automation.AutomationProperties.SetName(startBtn,
+                    value ? "Bắt đầu Dump" : "Đang xử lý...");
+                statusTxt.Text = value ? "Sẵn sàng" : "Đang xử lý...";
+                statusDot.Fill = value ? ReadyStatusBrush : BusyStatusBrush;
                 startBtn.IsEnabled = value;
                 selBinFile.IsEnabled = value;
                 selDatFile.IsEnabled = value;
@@ -797,6 +928,36 @@ namespace Il2CppDumper
         private void binFileTxtBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             binFileTxtBox.ScrollToHorizontalOffset(double.MaxValue);
+            UpdateInputMode();
+        }
+
+        private void UpdateInputMode()
+        {
+            if (metadataPanel == null || outputPanel == null || manualOptionsExpander == null || sourceHintText == null)
+            {
+                return;
+            }
+
+            bool isPackage = IsAndroidPackageFile(binFileTxtBox.Text);
+            bool isManual = !string.IsNullOrWhiteSpace(binFileTxtBox.Text) && !isPackage;
+
+            metadataPanel.Visibility = isManual ? Visibility.Visible : Visibility.Collapsed;
+            manualOptionsExpander.Visibility = isManual ? Visibility.Visible : Visibility.Collapsed;
+
+            if (isManual)
+            {
+                Grid.SetColumn(outputPanel, 2);
+                Grid.SetColumnSpan(outputPanel, 1);
+                sourceHintText.Text = "Dump thủ công: chọn libil2cpp.so và global-metadata.dat.";
+            }
+            else
+            {
+                Grid.SetColumn(outputPanel, 0);
+                Grid.SetColumnSpan(outputPanel, 3);
+                sourceHintText.Text = isPackage
+                    ? "Gói APK/XAPK: tự bóc libil2cpp.so + global-metadata.dat, không cần chọn metadata."
+                    : "Chọn gói APK/XAPK hoặc cặp libil2cpp.so + global-metadata.dat.";
+            }
         }
 
         private void datFileTxtBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -824,7 +985,21 @@ namespace Il2CppDumper
             //Check of bin or dat file exists
             if (binFileTxtBox.Text == "")
             {
-                Log("Executable file is not selected", Brushes.Orange);
+                Log("Binary / APK is not selected", Brushes.Orange);
+                return;
+            }
+
+            if (IsAndroidPackageFile(binFileTxtBox.Text))
+            {
+                ActionButtonsEnabled = false;
+                try
+                {
+                    await DumpAndroidPackageAsync(binFileTxtBox.Text, outputTxtBox.Text);
+                }
+                finally
+                {
+                    ActionButtonsEnabled = true;
+                }
                 return;
             }
 
@@ -860,14 +1035,18 @@ namespace Il2CppDumper
         {
             SaveConfig();
             OpenFileDialog ofd = new OpenFileDialog();
-            ofd.Filter = "Il2Cpp binary file|*.*";
-            ofd.Title = "Select Il2Cpp binary file";
+            ofd.Filter = "Binary IL2CPP hoặc gói Android|*.so;*.apk;*.xapk;*.apks;*.apkm;*.zip|Tất cả file (*.*)|*.*";
+            ofd.Title = "Chọn binary IL2CPP hoặc APK / XAPK";
 
             if (ofd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
                 binFileTxtBox.Text = ofd.FileName;
                 codeRegistrationTxtBox.Text = "";
                 metadataRegistrationTxtBox.Text = "";
+                if (IsAndroidPackageFile(ofd.FileName))
+                {
+                    datFileTxtBox.Text = "";
+                }
                 if (Settings.Default.AutoSetDir)
                 {
                     outputTxtBox.Text = Path.GetDirectoryName(binFileTxtBox.Text) + "\\";
@@ -879,7 +1058,7 @@ namespace Il2CppDumper
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = "global-metadata|global-metadata.dat";
-            ofd.Title = "Select global-metadata.dat";
+            ofd.Title = "Chọn global-metadata.dat";
             if (ofd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
             {
                 datFileTxtBox.Text = ofd.FileName;
@@ -962,6 +1141,10 @@ namespace Il2CppDumper
                                 {
                                     binFileTxtBox.Text = files[0];
 
+                                    if (IsAndroidPackageFile(files[0]))
+                                    {
+                                        datFileTxtBox.Text = "";
+                                    }
                                     if (Settings.Default.AutoSetDir)
                                     {
                                         outputTxtBox.Text = Path.GetDirectoryName(binFileTxtBox.Text) + "\\";
@@ -997,40 +1180,53 @@ namespace Il2CppDumper
             ActionButtonsEnabled = false;
             LogBox.Document.Blocks.Clear();
             SaveConfig();
-            string[] files = e.GetFilesDrop();
-            foreach (var file in files)
+            try
             {
-                string outputPath;
-                if (Settings.Default.AutoSetDir)
+                string[] files = e.GetFilesDrop();
+                foreach (var file in files)
                 {
-                    outputPath = Path.GetDirectoryName(file) + "\\" + Path.GetFileNameWithoutExtension(file) + "_dumped\\";
-                }
-                else
-                {
-                    outputPath = outputTxtBox.Text + Path.GetFileNameWithoutExtension(file) + "_dumped\\";
-                }
+                    string outputPath;
+                    if (Settings.Default.AutoSetDir)
+                    {
+                        outputPath = Path.Combine(Path.GetDirectoryName(file) ?? "",
+                            Path.GetFileNameWithoutExtension(file) + "_dumped") + Path.DirectorySeparatorChar;
+                    }
+                    else
+                    {
+                        outputPath = Path.Combine(outputTxtBox.Text,
+                            Path.GetFileNameWithoutExtension(file) + "_dumped") + Path.DirectorySeparatorChar;
+                    }
 
-                switch (Path.GetExtension(file))
-                {
-                    case ".apk":
-                        await APKDump(file, outputPath);
-                        break;
-                    case ".apks":
-                    case ".xapk":
-                    case ".zip":
-                        await SplitAPKDump(file, outputPath);
-                        break;
-                    case ".ipa":
-                        await IPADump(file, outputPath);
-                        break;
-                    default:
-                        return;
-                }
+                    switch (Path.GetExtension(file).ToLowerInvariant())
+                    {
+                        case ".apk":
+                        case ".apks":
+                        case ".xapk":
+                        case ".apkm":
+                        case ".zip":
+                            await DumpAndroidPackageAsync(file, outputPath);
+                            break;
+                        case ".ipa":
+                            await IPADump(file, outputPath);
+                            break;
+                        default:
+                            Log($"Unsupported input: {Path.GetFileName(file)}", Brushes.Orange);
+                            continue;
+                    }
 
-                if (Settings.Default.AutoSetDir)
-                    outputTxtBox.Text = Path.GetDirectoryName(file) + "\\";
+                    if (Settings.Default.AutoSetDir)
+                        outputTxtBox.Text = (Path.GetDirectoryName(file) ?? "") + Path.DirectorySeparatorChar;
+                }
             }
-            ActionButtonsEnabled = true;
+            catch (Exception ex)
+            {
+                Log("[!] Auto dump failed: " + ex.Message, Brushes.Orange);
+                Debug.WriteLine(ex.ToString());
+            }
+            finally
+            {
+                ActionButtonsEnabled = true;
+            }
         }
         #endregion
     }

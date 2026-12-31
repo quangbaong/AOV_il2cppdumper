@@ -1,13 +1,33 @@
 using System;
-using System.Runtime.InteropServices;
+using System.Collections.Generic;
 
 namespace Il2CppDumper
 {
     public static class MetadataDeobfuscator
     {
         private const uint ObfuscatedMagic = 0xEAB11BAF;
+        private const uint StandardMagic = 0xFAB11BAF;
         private const uint ExpectedVersion = 29;
+        private const uint XorKey = 0x00A8C72D;
         private const int HeaderLength = 0x100;
+
+        // AOV changed the field permutation and the arithmetic used for the 24
+        // encrypted (offset, size) pairs in 1.65. This is the layout used by
+        // current Android and iOS builds. Pair indices are relative to the
+        // offset/size pairs that start at header dword 2.
+        private static readonly int[] CurrentPairOrder =
+        {
+            3, 1, 7, 5, 9, 2, 4, 6, 8, 10, 11, 23, 22, 21, 20, 0,
+            13, 17, 15, 19, 16, 14, 12, 18
+        };
+
+        // Older ACE/AOV metadata used a different permutation. Keep it as a
+        // fallback so APKs from before the 1.65 header change remain usable.
+        private static readonly int[] LegacyPairOrder =
+        {
+            1, 3, 5, 7, 9, 2, 4, 6, 8, 10, 0, 23, 22, 21, 20, 11,
+            13, 15, 17, 19, 12, 14, 16, 18
+        };
 
         public static bool IsObfuscatedMagic(uint magic) => magic == ObfuscatedMagic;
 
@@ -18,84 +38,46 @@ namespace Il2CppDumper
                 return false;
             }
 
-            var sanity = BitConverter.ToUInt32(data, 0);
-            if (sanity != ObfuscatedMagic)
+            if (BitConverter.ToUInt32(data, 0) != ObfuscatedMagic ||
+                BitConverter.ToUInt32(data, 4) != ExpectedVersion)
             {
                 return false;
             }
 
-            var version = BitConverter.ToUInt32(data, 4);
-            if (version != ExpectedVersion)
+            uint[] input = new uint[64];
+            for (int i = 0; i < input.Length; i++)
+            {
+                input[i] = BitConverter.ToUInt32(data, i * 4);
+            }
+
+            // 1.65+ format: (input - 5g/11g) XOR (key + g/3g), current field order.
+            uint[] current = DecodeHeader(input, CurrentPairOrder, 5, 11, 1, 3);
+            bool currentValid = IsPlausibleHeader(current, data.Length, out long currentScore);
+
+            // Pre-1.65 format: (input - 3g/7g) XOR (key + g/2g), legacy field order.
+            uint[] legacy = DecodeHeader(input, LegacyPairOrder, 3, 7, 1, 2);
+            bool legacyValid = IsPlausibleHeader(legacy, data.Length, out long legacyScore);
+
+            uint[] chosen;
+            if (currentValid && (!legacyValid || currentScore <= legacyScore))
+            {
+                chosen = current;
+            }
+            else if (legacyValid)
+            {
+                chosen = legacy;
+            }
+            else
             {
                 return false;
             }
 
-            var headerSpan = MemoryMarshal.Cast<byte, uint>(data.AsSpan(0, HeaderLength));
-            var input = headerSpan.ToArray();
-            var output = new uint[64];
-
-            output[0] = input[0];
-            output[1] = input[1];
-            for (var i = 50; i < 64; i++)
+            chosen[0] = StandardMagic;
+            for (int i = 0; i < chosen.Length; i++)
             {
-                output[i] = input[i];
+                byte[] bytes = BitConverter.GetBytes(chosen[i]);
+                Buffer.BlockCopy(bytes, 0, data, i * 4, 4);
             }
-
-            output[4] = input[2] ^ 0x00A8C72D;
-            output[5] = input[3] ^ 0x00A8C72D;
-            output[8] = XorSubtract(input[4], 3, 0x00A8C72E);
-            output[9] = XorSubtract(input[5], 7, 0x00A8C72F);
-            output[12] = XorSubtract(input[6], 6, 0x00A8C72F);
-            output[13] = XorSubtract(input[7], 14, 0x00A8C731);
-            output[16] = XorSubtract(input[8], 9, 0x00A8C730);
-            output[17] = XorSubtract(input[9], 21, 0x00A8C733);
-            output[20] = XorSubtract(input[10], 12, 0x00A8C731);
-            output[21] = XorSubtract(input[11], 28, 0x00A8C735);
-            output[6] = XorSubtract(input[12], 15, 0x00A8C732);
-            output[7] = XorSubtract(input[13], 35, 0x00A8C737);
-            output[10] = XorSubtract(input[14], 18, 0x00A8C733);
-            output[11] = XorSubtract(input[15], 42, 0x00A8C739);
-            output[14] = XorSubtract(input[16], 21, 0x00A8C734);
-            output[15] = XorSubtract(input[17], 49, 0x00A8C73B);
-            output[18] = XorSubtract(input[18], 24, 0x00A8C735);
-            output[19] = XorSubtract(input[19], 56, 0x00A8C73D);
-            output[22] = XorSubtract(input[20], 27, 0x00A8C736);
-            output[23] = XorSubtract(input[21], 63, 0x00A8C73F);
-            output[2] = XorSubtract(input[22], 30, 0x00A8C737);
-            output[3] = XorSubtract(input[23], 70, 0x00A8C741);
-            output[48] = XorSubtract(input[24], 33, 0x00A8C738);
-            output[49] = XorSubtract(input[25], 77, 0x00A8C743);
-            output[46] = XorSubtract(input[26], 36, 0x00A8C739);
-            output[47] = XorSubtract(input[27], 84, 0x00A8C745);
-            output[44] = XorSubtract(input[28], 39, 0x00A8C73A);
-            output[45] = XorSubtract(input[29], 91, 0x00A8C747);
-            output[42] = XorSubtract(input[30], 42, 0x00A8C73B);
-            output[43] = XorSubtract(input[31], 98, 0x00A8C749);
-            output[24] = XorSubtract(input[32], 45, 0x00A8C73C);
-            output[25] = XorSubtract(input[33], 105, 0x00A8C74B);
-            output[28] = XorSubtract(input[34], 48, 0x00A8C73D);
-            output[29] = XorSubtract(input[35], 112, 0x00A8C74D);
-            output[32] = XorSubtract(input[36], 51, 0x00A8C73E);
-            output[33] = XorSubtract(input[37], 119, 0x00A8C74F);
-            output[36] = XorSubtract(input[38], 54, 0x00A8C73F);
-            output[37] = XorSubtract(input[39], 126, 0x00A8C751);
-            output[40] = XorSubtract(input[40], 57, 0x00A8C740);
-            output[41] = XorSubtract(input[41], 133, 0x00A8C753);
-            output[26] = XorSubtract(input[42], 60, 0x00A8C741);
-            output[27] = XorSubtract(input[43], 140, 0x00A8C755);
-            output[30] = XorSubtract(input[44], 63, 0x00A8C742);
-            output[31] = XorSubtract(input[45], 147, 0x00A8C757);
-            output[34] = XorSubtract(input[46], 66, 0x00A8C743);
-            output[35] = XorSubtract(input[47], 154, 0x00A8C759);
-            output[38] = XorSubtract(input[48], 69, 0x00A8C744);
-            output[39] = XorSubtract(input[49], 161, 0x00A8C75B);
-
-            for (var i = 0; i < output.Length; i++)
-            {
-                headerSpan[i] = output[i];
-            }
-
-            headerSpan[0] = 0xFAB11BAF;
             return true;
         }
 
@@ -104,9 +86,82 @@ namespace Il2CppDumper
             return TryDeobfuscateV29Header(data);
         }
 
-        private static uint XorSubtract(uint value, uint sub, uint key)
+        private static uint[] DecodeHeader(uint[] input, int[] pairOrder, int subEvenFactor,
+            int subOddFactor, int xorEvenFactor, int xorOddFactor)
         {
-            return (((value - sub) & 0xFFFFFFFF) ^ key) & 0xFFFFFFFF;
+            uint[] output = new uint[64];
+            output[0] = input[0];
+            output[1] = input[1];
+            for (int i = 50; i < 64; i++)
+            {
+                output[i] = input[i];
+            }
+
+            for (int g = 0; g < 24; g++)
+            {
+                int inputEven = 2 + (2 * g);
+                int outputEven = 2 + (2 * pairOrder[g]);
+                output[outputEven] = ((input[inputEven] - (uint)(subEvenFactor * g)) ^
+                    (XorKey + (uint)(xorEvenFactor * g)));
+                output[outputEven + 1] = ((input[inputEven + 1] - (uint)(subOddFactor * g)) ^
+                    (XorKey + (uint)(xorOddFactor * g)));
+            }
+            return output;
+        }
+
+        private static bool IsPlausibleHeader(uint[] header, int fileLength, out long score)
+        {
+            score = long.MaxValue;
+            var sections = new List<(uint Offset, uint Size)>();
+            for (int pair = 0; pair < 31; pair++)
+            {
+                uint offset = header[2 + (2 * pair)];
+                uint size = header[3 + (2 * pair)];
+                if (size == 0)
+                {
+                    continue;
+                }
+                if (offset < HeaderLength || offset > (uint)fileLength ||
+                    size > (uint)fileLength - offset)
+                {
+                    return false;
+                }
+                sections.Add((offset, size));
+            }
+            if (sections.Count < 8)
+            {
+                return false;
+            }
+
+            sections.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+            if (sections[0].Offset > 0x110)
+            {
+                return false;
+            }
+
+            long penalty = 0;
+            long cursor = sections[0].Offset;
+            foreach (var section in sections)
+            {
+                penalty += Math.Abs((long)section.Offset - cursor);
+                cursor = Math.Max(cursor, (long)section.Offset + section.Size);
+            }
+
+            // Real metadata tables are laid back-to-back (at most a few alignment
+            // bytes apart) and end at/near EOF. A wrong XOR/permutation produces
+            // overlapping/gapped sections and is rejected here.
+            if (cursor < fileLength - 0x1000)
+            {
+                return false;
+            }
+            penalty += Math.Abs(cursor - fileLength);
+            if (penalty > 0x4000)
+            {
+                return false;
+            }
+
+            score = penalty;
+            return true;
         }
     }
 }

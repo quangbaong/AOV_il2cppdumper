@@ -1,4 +1,4 @@
-﻿using Mono.Cecil;
+using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Collections.Generic;
 using System;
@@ -301,23 +301,31 @@ namespace Il2CppDumper
                         //methodAddress
                         if (!methodDefinition.IsAbstract)
                         {
-                            var methodPointer = il2Cpp.GetMethodPointer(imageName, methodDef);
-                            if (methodPointer > 0)
+                            try
                             {
-                                var customAttribute = new CustomAttribute(typeDefinition.Module.ImportReference(addressAttribute));
-                                var fixedMethodPointer = il2Cpp.GetRVA(methodPointer);
-                                var rva = new CustomAttributeNamedArgument("RVA", new CustomAttributeArgument(stringType, $"0x{fixedMethodPointer:X}"));
-                                var offset = new CustomAttributeNamedArgument("Offset", new CustomAttributeArgument(stringType, $"0x{il2Cpp.MapVATR(methodPointer):X}"));
-                                var va = new CustomAttributeNamedArgument("VA", new CustomAttributeArgument(stringType, $"0x{methodPointer:X}"));
-                                customAttribute.Fields.Add(rva);
-                                customAttribute.Fields.Add(offset);
-                                customAttribute.Fields.Add(va);
-                                if (methodDef.slot != ushort.MaxValue)
+                                var methodPointer = il2Cpp.GetMethodPointer(imageName, methodDef);
+                                if (methodPointer > 0)
                                 {
-                                    var slot = new CustomAttributeNamedArgument("Slot", new CustomAttributeArgument(stringType, methodDef.slot.ToString()));
-                                    customAttribute.Fields.Add(slot);
+                                    var customAttribute = new CustomAttribute(typeDefinition.Module.ImportReference(addressAttribute));
+                                    var fixedMethodPointer = il2Cpp.GetRVA(methodPointer);
+                                    var rva = new CustomAttributeNamedArgument("RVA", new CustomAttributeArgument(stringType, $"0x{fixedMethodPointer:X}"));
+                                    var offset = new CustomAttributeNamedArgument("Offset", new CustomAttributeArgument(stringType, $"0x{il2Cpp.MapVATR(methodPointer):X}"));
+                                    var va = new CustomAttributeNamedArgument("VA", new CustomAttributeArgument(stringType, $"0x{methodPointer:X}"));
+                                    customAttribute.Fields.Add(rva);
+                                    customAttribute.Fields.Add(offset);
+                                    customAttribute.Fields.Add(va);
+                                    if (methodDef.slot != ushort.MaxValue)
+                                    {
+                                        var slot = new CustomAttributeNamedArgument("Slot", new CustomAttributeArgument(stringType, methodDef.slot.ToString()));
+                                        customAttribute.Fields.Add(slot);
+                                    }
+                                    methodDefinition.CustomAttributes.Add(customAttribute);
                                 }
-                                methodDefinition.CustomAttributes.Add(customAttribute);
+                            }
+                            catch
+                            {
+                                // Keep the method in the dummy assembly even when a
+                                // protected image gives it an unmapped entry address.
                             }
                         }
                     }

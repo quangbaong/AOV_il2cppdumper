@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows.Media;
 
 namespace Il2CppDumper
 {
@@ -9,6 +10,8 @@ namespace Il2CppDumper
     {
         private Il2CppMetadataRegistration pMetadataRegistration;
         private Il2CppCodeRegistration pCodeRegistration;
+        private List<KeyValuePair<string, long>> imageMethodHints;
+        public int SkippedRgctxModuleCount { get; private set; }
         public ulong[] methodPointers;
         public ulong[] genericMethodPointers;
         public ulong[] invokerPointers;
@@ -46,6 +49,30 @@ namespace Il2CppDumper
         {
             Version = version;
             this.metadataUsagesCount = metadataUsagesCount;
+        }
+
+        /// <summary>
+        /// Supplies metadata-derived image names and method counts. Some AOV builds
+        /// keep the native code-gen module name strings encrypted in .rodata; the
+        /// dumper can still map those modules by their method counts.
+        /// </summary>
+        public void SetImageHints(Metadata metadata)
+        {
+            imageMethodHints = new List<KeyValuePair<string, long>>();
+            foreach (var image in metadata.imageDefs)
+            {
+                long methodCount = 0;
+                for (int i = 0; i < image.typeCount; i++)
+                {
+                    int typeIndex = image.typeStart + i;
+                    if (typeIndex >= 0 && typeIndex < metadata.typeDefs.Length)
+                    {
+                        methodCount += metadata.typeDefs[typeIndex].method_count;
+                    }
+                }
+                imageMethodHints.Add(new KeyValuePair<string, long>(
+                    metadata.GetStringFromIndex(image.nameIndex), methodCount));
+            }
         }
 
         protected bool AutoPlusInit(ulong codeRegistration, ulong metadataRegistration)
@@ -202,13 +229,22 @@ namespace Il2CppDumper
             if (Version >= 24.2)
             {
                 var pCodeGenModules = MapVATR<ulong>(pCodeRegistration.codeGenModules, pCodeRegistration.codeGenModulesCount);
+                var moduleDefinitions = new List<Il2CppCodeGenModule>(pCodeGenModules.Length);
+                var rawModuleNames = new List<string>(pCodeGenModules.Length);
+                foreach (var pCodeGenModule in pCodeGenModules)
+                {
+                    var definition = MapVATR<Il2CppCodeGenModule>(pCodeGenModule);
+                    moduleDefinitions.Add(definition);
+                    rawModuleNames.Add(ReadStringToNull(MapVATR(definition.moduleName)));
+                }
+                var resolvedModuleNames = ResolveCodeGenModuleNames(rawModuleNames, moduleDefinitions);
                 codeGenModules = new Dictionary<string, Il2CppCodeGenModule>(pCodeGenModules.Length, StringComparer.Ordinal);
                 codeGenModuleMethodPointers = new Dictionary<string, ulong[]>(pCodeGenModules.Length, StringComparer.Ordinal);
                 rgctxsDictionary = new Dictionary<string, Dictionary<uint, Il2CppRGCTXDefinition[]>>(pCodeGenModules.Length, StringComparer.Ordinal);
-                foreach (var pCodeGenModule in pCodeGenModules)
+                for (int moduleIndex = 0; moduleIndex < pCodeGenModules.Length; moduleIndex++)
                 {
-                    var codeGenModule = MapVATR<Il2CppCodeGenModule>(pCodeGenModule);
-                    var moduleName = ReadStringToNull(MapVATR(codeGenModule.moduleName));
+                    var codeGenModule = moduleDefinitions[moduleIndex];
+                    var moduleName = resolvedModuleNames[moduleIndex];
                     codeGenModules.Add(moduleName, codeGenModule);
                     ulong[] methodPointers;
                     try
@@ -225,15 +261,36 @@ namespace Il2CppDumper
                     rgctxsDictionary.Add(moduleName, rgctxsDefDictionary);
                     if (codeGenModule.rgctxsCount > 0)
                     {
-                        var rgctxs = MapVATR<Il2CppRGCTXDefinition>(codeGenModule.rgctxs, codeGenModule.rgctxsCount);
-                        var rgctxRanges = MapVATR<Il2CppTokenRangePair>(codeGenModule.rgctxRanges, codeGenModule.rgctxRangesCount);
-                        foreach (var rgctxRange in rgctxRanges)
+                        try
                         {
-                            var rgctxDefs = new Il2CppRGCTXDefinition[rgctxRange.range.length];
-                            Array.Copy(rgctxs, rgctxRange.range.start, rgctxDefs, 0, rgctxRange.range.length);
-                            rgctxsDefDictionary.Add(rgctxRange.token, rgctxDefs);
+                            var rgctxs = MapVATR<Il2CppRGCTXDefinition>(codeGenModule.rgctxs, codeGenModule.rgctxsCount);
+                            var rgctxRanges = MapVATR<Il2CppTokenRangePair>(codeGenModule.rgctxRanges, codeGenModule.rgctxRangesCount);
+                            foreach (var rgctxRange in rgctxRanges)
+                            {
+                                int start = rgctxRange.range.start;
+                                int length = rgctxRange.range.length;
+                                if (start < 0 || length < 0 || start > rgctxs.Length - length)
+                                {
+                                    throw new InvalidDataException("invalid RGCTX range");
+                                }
+                                var rgctxDefs = new Il2CppRGCTXDefinition[length];
+                                Array.Copy(rgctxs, start, rgctxDefs, 0, length);
+                                rgctxsDefDictionary[rgctxRange.token] = rgctxDefs;
+                            }
+                        }
+                        catch
+                        {
+                            // Protected/relocated IL2CPP images can contain placeholder
+                            // RGCTX pointers. Metadata-only dumping can continue without
+                            // these optional generic-context definitions.
+                            rgctxsDefDictionary.Clear();
+                            SkippedRgctxModuleCount++;
                         }
                     }
+                }
+                if (SkippedRgctxModuleCount > 0)
+                {
+                    MainForm.Log($"WARNING: skipped RGCTX data for {SkippedRgctxModuleCount} codegen module(s) because the tables are unreadable in this protected image.", Brushes.Yellow);
                 }
             }
             else
@@ -244,6 +301,14 @@ namespace Il2CppDumper
             methodSpecs = MapVATR<Il2CppMethodSpec>(pMetadataRegistration.methodSpecs, pMetadataRegistration.methodSpecsCount);
             foreach (var table in genericMethodTable)
             {
+                if (table.genericMethodIndex < 0 || table.genericMethodIndex >= methodSpecs.Length)
+                {
+                    continue;
+                }
+                if (table.indices.methodIndex < 0 || table.indices.methodIndex >= genericMethodPointers.Length)
+                {
+                    continue;
+                }
                 var methodSpec = methodSpecs[table.genericMethodIndex];
                 var methodDefinitionIndex = methodSpec.methodDefinitionIndex;
                 if (!methodDefinitionMethodSpecs.TryGetValue(methodDefinitionIndex, out var list))
@@ -252,8 +317,86 @@ namespace Il2CppDumper
                     methodDefinitionMethodSpecs.Add(methodDefinitionIndex, list);
                 }
                 list.Add(methodSpec);
-                methodSpecGenericMethodPointers.Add(methodSpec, genericMethodPointers[table.indices.methodIndex]);
+                methodSpecGenericMethodPointers[methodSpec] = genericMethodPointers[table.indices.methodIndex];
             }
+        }
+
+        private string[] ResolveCodeGenModuleNames(List<string> rawNames,
+            List<Il2CppCodeGenModule> modules)
+        {
+            string[] names = rawNames.ToArray();
+            if (imageMethodHints == null || imageMethodHints.Count == 0)
+            {
+                return names;
+            }
+
+            var knownNames = new HashSet<string>(imageMethodHints.Select(x => x.Key), StringComparer.Ordinal);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var assigned = new bool[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (rawNames[i] != null && knownNames.Contains(rawNames[i]) && used.Add(rawNames[i]))
+                {
+                    assigned[i] = true;
+                }
+            }
+
+            var unusedByCount = new Dictionary<long, SortedSet<string>>();
+            foreach (var hint in imageMethodHints)
+            {
+                if (used.Contains(hint.Key))
+                {
+                    continue;
+                }
+                if (!unusedByCount.TryGetValue(hint.Value, out var set))
+                {
+                    set = new SortedSet<string>(StringComparer.Ordinal);
+                    unusedByCount.Add(hint.Value, set);
+                }
+                set.Add(hint.Key);
+            }
+
+            // Resolve encrypted module names by their method counts first.
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (assigned[i])
+                {
+                    continue;
+                }
+                if (unusedByCount.TryGetValue(modules[i].methodPointerCount, out var set) && set.Count == 1)
+                {
+                    names[i] = set.Min;
+                    set.Remove(names[i]);
+                    used.Add(names[i]);
+                    assigned[i] = true;
+                }
+            }
+
+            // Equal method counts are ambiguous. Use stable ordinal order for the
+            // remaining modules (typically zero-method Unity engine stubs).
+            var remainingNames = imageMethodHints
+                .Select(x => x.Key)
+                .Where(x => !used.Contains(x))
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
+            int nextName = 0;
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (assigned[i])
+                {
+                    continue;
+                }
+                if (nextName < remainingNames.Count)
+                {
+                    names[i] = remainingNames[nextName++];
+                    assigned[i] = true;
+                }
+                else
+                {
+                    names[i] = rawNames[i] ?? $"module_{i}";
+                }
+            }
+            return names;
         }
 
         public T MapVATR<T>(ulong addr) where T : new()

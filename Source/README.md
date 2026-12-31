@@ -8,3 +8,10 @@ Source base: quangbaong/Il2CppDumper_GUI_AOV, commit
 835d723cf1383bfa363fe63cbbd7eb4cbf4cc5d9.
 Local changes: BaoNguyen branding, default-value fallback preserving MetadataOffset,
 and unresolved-default-value reporting in the GUI. Original credits are retained.
+
+Additional local changes: direct APK/XAPK/APKS scanning, extraction of AOV's
+`libResources.so` 7z/Oodle container (`tools/7zip` + `tools/unoodle.exe`), and
+metadata-header decoding for both the legacy `0xEAB11BAF` layout and the 1.65+
+layout. The tools folder includes its own third-party license files. The GUI uses
+a sidebar layout, and the global-metadata.dat / CodeRegistration fields are hidden
+automatically while an Android package is selected.

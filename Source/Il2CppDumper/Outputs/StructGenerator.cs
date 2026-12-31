@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -539,6 +539,25 @@ namespace Il2CppDumper
             }
         }
 
+        private bool TryGetGenericInstPointers(ulong pointer, out ulong[] pointers)
+        {
+            pointers = Array.Empty<ulong>();
+            try
+            {
+                var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(pointer);
+                if (genericInst.type_argc <= 0 || genericInst.type_argc > 1024 || genericInst.type_argv == 0)
+                {
+                    return false;
+                }
+                pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                return pointers != null && pointers.Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private string ParseType(Il2CppType il2CppType, Il2CppGenericContext context = null)
         {
             switch (il2CppType.type)
@@ -595,8 +614,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.class_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.class_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return "Il2CppObject*";
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return ParseType(type);
@@ -663,8 +685,11 @@ namespace Il2CppDumper
                             {
                                 goto case Il2CppTypeEnum.IL2CPP_TYPE_VAR;
                             }
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.method_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.method_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return "Il2CppObject*";
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return ParseType(type);
@@ -778,17 +803,34 @@ namespace Il2CppDumper
             for (int i = 0; i < typeDef.vtable_count; i++)
             {
                 var vTableIndex = typeDef.vtableStart + i;
+                if (vTableIndex < 0 || vTableIndex >= metadata.vtableMethods.Length)
+                {
+                    continue;
+                }
                 var encodedMethodIndex = metadata.vtableMethods[vTableIndex];
                 var usage = Metadata.GetEncodedIndexType(encodedMethodIndex);
                 var index = metadata.GetDecodedMethodIndex(encodedMethodIndex);
                 Il2CppMethodDefinition methodDef;
                 if (usage == 6) //kIl2CppMetadataUsageMethodRef
                 {
+                    if (index < 0 || index >= il2Cpp.methodSpecs.Length)
+                    {
+                        continue;
+                    }
                     var methodSpec = il2Cpp.methodSpecs[index];
+                    if (methodSpec.methodDefinitionIndex < 0 ||
+                        methodSpec.methodDefinitionIndex >= metadata.methodDefs.Length)
+                    {
+                        continue;
+                    }
                     methodDef = metadata.methodDefs[methodSpec.methodDefinitionIndex];
                 }
                 else
                 {
+                    if (index < 0 || index >= metadata.methodDefs.Length)
+                    {
+                        continue;
+                    }
                     methodDef = metadata.methodDefs[index];
                 }
                 if (methodDef.slot != ushort.MaxValue)
@@ -819,37 +861,45 @@ namespace Il2CppDumper
                 {
                     var structRGCTXInfo = new StructRGCTXInfo();
                     structInfo.RGCTXs.Add(structRGCTXInfo);
-                    structRGCTXInfo.Type = definitionData.type;
-                    Il2CppRGCTXDefinitionData rgctxDefData;
-                    if (il2Cpp.Version >= 27.2)
+                    try
                     {
-                        rgctxDefData = il2Cpp.MapVATR<Il2CppRGCTXDefinitionData>(definitionData._data);
+                        structRGCTXInfo.Type = definitionData.type;
+                        Il2CppRGCTXDefinitionData rgctxDefData;
+                        if (il2Cpp.Version >= 27.2)
+                        {
+                            rgctxDefData = il2Cpp.MapVATR<Il2CppRGCTXDefinitionData>(definitionData._data);
+                        }
+                        else
+                        {
+                            rgctxDefData = definitionData.data;
+                        }
+                        switch (definitionData.type)
+                        {
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_TYPE:
+                                {
+                                    var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
+                                    structRGCTXInfo.TypeName = FixName(executor.GetTypeName(il2CppType, true, false));
+                                    break;
+                                }
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_CLASS:
+                                {
+                                    var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
+                                    structRGCTXInfo.ClassName = FixName(executor.GetTypeName(il2CppType, true, false));
+                                    break;
+                                }
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_METHOD:
+                                {
+                                    var methodSpec = il2Cpp.methodSpecs[rgctxDefData.methodIndex];
+                                    (var methodSpecTypeName, var methodSpecMethodName) = executor.GetMethodSpecName(methodSpec, true);
+                                    structRGCTXInfo.MethodName = FixName(methodSpecTypeName + "." + methodSpecMethodName);
+                                    break;
+                                }
+                        }
                     }
-                    else
+                    catch
                     {
-                        rgctxDefData = definitionData.data;
-                    }
-                    switch (definitionData.type)
-                    {
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_TYPE:
-                            {
-                                var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
-                                structRGCTXInfo.TypeName = FixName(executor.GetTypeName(il2CppType, true, false));
-                                break;
-                            }
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_CLASS:
-                            {
-                                var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
-                                structRGCTXInfo.ClassName = FixName(executor.GetTypeName(il2CppType, true, false));
-                                break;
-                            }
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_METHOD:
-                            {
-                                var methodSpec = il2Cpp.methodSpecs[rgctxDefData.methodIndex];
-                                (var methodSpecTypeName, var methodSpecMethodName) = executor.GetMethodSpecName(methodSpec, true);
-                                structRGCTXInfo.MethodName = FixName(methodSpecTypeName + "." + methodSpecMethodName);
-                                break;
-                            }
+                        // Unreadable RGCTX entries are optional for the struct header.
+                        structInfo.RGCTXs.Remove(structRGCTXInfo);
                     }
                 }
             }
@@ -865,37 +915,44 @@ namespace Il2CppDumper
                 {
                     var structRGCTXInfo = new StructRGCTXInfo();
                     rgctxs.Add(structRGCTXInfo);
-                    structRGCTXInfo.Type = definitionData.type;
-                    Il2CppRGCTXDefinitionData rgctxDefData;
-                    if (il2Cpp.Version >= 27.2)
+                    try
                     {
-                        rgctxDefData = il2Cpp.MapVATR<Il2CppRGCTXDefinitionData>(definitionData._data);
+                        structRGCTXInfo.Type = definitionData.type;
+                        Il2CppRGCTXDefinitionData rgctxDefData;
+                        if (il2Cpp.Version >= 27.2)
+                        {
+                            rgctxDefData = il2Cpp.MapVATR<Il2CppRGCTXDefinitionData>(definitionData._data);
+                        }
+                        else
+                        {
+                            rgctxDefData = definitionData.data;
+                        }
+                        switch (definitionData.type)
+                        {
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_TYPE:
+                                {
+                                    var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
+                                    structRGCTXInfo.TypeName = FixName(executor.GetTypeName(il2CppType, true, false));
+                                    break;
+                                }
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_CLASS:
+                                {
+                                    var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
+                                    structRGCTXInfo.ClassName = FixName(executor.GetTypeName(il2CppType, true, false));
+                                    break;
+                                }
+                            case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_METHOD:
+                                {
+                                    var methodSpec = il2Cpp.methodSpecs[rgctxDefData.methodIndex];
+                                    (var methodSpecTypeName, var methodSpecMethodName) = executor.GetMethodSpecName(methodSpec, true);
+                                    structRGCTXInfo.MethodName = FixName(methodSpecTypeName + "." + methodSpecMethodName);
+                                    break;
+                                }
+                        }
                     }
-                    else
+                    catch
                     {
-                        rgctxDefData = definitionData.data;
-                    }
-                    switch (definitionData.type)
-                    {
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_TYPE:
-                            {
-                                var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
-                                structRGCTXInfo.TypeName = FixName(executor.GetTypeName(il2CppType, true, false));
-                                break;
-                            }
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_CLASS:
-                            {
-                                var il2CppType = il2Cpp.types[rgctxDefData.typeIndex];
-                                structRGCTXInfo.ClassName = FixName(executor.GetTypeName(il2CppType, true, false));
-                                break;
-                            }
-                        case Il2CppRGCTXDataType.IL2CPP_RGCTX_DATA_METHOD:
-                            {
-                                var methodSpec = il2Cpp.methodSpecs[rgctxDefData.methodIndex];
-                                (var methodSpecTypeName, var methodSpecMethodName) = executor.GetMethodSpecName(methodSpec, true);
-                                structRGCTXInfo.MethodName = FixName(methodSpecTypeName + "." + methodSpecMethodName);
-                                break;
-                            }
+                        rgctxs.Remove(structRGCTXInfo);
                     }
                 }
             }
@@ -1195,8 +1252,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.class_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.class_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return "System_Object";
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return GetIl2CppStructName(type);
@@ -1208,8 +1268,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.method_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.method_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return "System_Object";
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return GetIl2CppStructName(type);
@@ -1241,8 +1304,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.class_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.class_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return false;
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return IsValueType(type, null);
@@ -1254,8 +1320,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.method_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.method_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return false;
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return IsValueType(type, null);
@@ -1307,8 +1376,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.class_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.class_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return false;
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return IsCustomType(type, null);
@@ -1320,8 +1392,11 @@ namespace Il2CppDumper
                         if (context != null)
                         {
                             var genericParameter = executor.GetGenericParameteFromIl2CppType(il2CppType);
-                            var genericInst = il2Cpp.MapVATR<Il2CppGenericInst>(context.method_inst);
-                            var pointers = il2Cpp.MapVATR<ulong>(genericInst.type_argv, genericInst.type_argc);
+                            if (!TryGetGenericInstPointers(context.method_inst, out var pointers) ||
+                                genericParameter.num < 0 || genericParameter.num >= pointers.Length)
+                            {
+                                return false;
+                            }
                             var pointer = pointers[genericParameter.num];
                             var type = il2Cpp.GetIl2CppType(pointer);
                             return IsCustomType(type, null);

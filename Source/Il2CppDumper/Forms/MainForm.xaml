@@ -1,324 +1,1060 @@
-﻿<Window x:Class="Il2CppDumper.MainForm"
+<Window x:Class="Il2CppDumper.MainForm"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Il2CppDumper"
-        mc:Ignorable="d"
-        Title="Il2CppDumper GUI — BaoNguyen"
-        Height="526"
-        Width="724"
         xmlns:ui="http://schemas.modernwpf.com/2019"
+        mc:Ignorable="d"
+        Title="AOV Dumper — Il2CppDumper GUI"
+        Width="1080"
+        Height="740"
+        MinWidth="960"
+        MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#0A1019"
+        Foreground="#E8F2FC"
+        FontFamily="Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         ui:WindowHelper.UseModernWindowStyle="True"
+        ui:ThemeManager.RequestedTheme="Dark"
         Closed="Window_Closed"
-        Loaded="Window_Loaded"
-        ui:ThemeManager.RequestedTheme="Dark">
-    <!--ui:ThemeManager.RequestedTheme="Dark"-->
+        Loaded="Window_Loaded">
     <Window.Resources>
-        <Style TargetType="HeaderedContentControl">
-            <Setter Property="Margin"
-                    Value="0,5,0,28" />
-            <Setter Property="IsTabStop"
-                    Value="False" />
-            <Setter Property="HeaderTemplate">
+        <!-- Palette -->
+        <SolidColorBrush x:Key="AccentBrush" Color="#5FE7E2" />
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F8FF" />
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A7BAD0" />
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#6E849C" />
+        <SolidColorBrush x:Key="CardBrush" Color="#101A29" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#1E2E43" />
+        <SolidColorBrush x:Key="FieldBackgroundBrush" Color="#0A121D" />
+        <SolidColorBrush x:Key="FieldBorderBrush" Color="#26384E" />
+
+        <Style x:Key="CardStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{StaticResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="22,18,22,20" />
+        </Style>
+
+        <Style x:Key="FieldLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="#CFE0F0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,7" />
+        </Style>
+
+        <Style x:Key="FieldBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Background" Value="{StaticResource FieldBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource FieldBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="#55D6DB" />
+                    <Setter Property="Background" Value="#0D1826" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="FieldTextBoxStyle" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="#E8F3FF" />
+            <Setter Property="CaretBrush" Value="#7DE7F2" />
+            <Setter Property="SelectionBrush" Value="#2F8EA3" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#54E2DE" />
+            <Setter Property="Foreground" Value="#06151C" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
                 <Setter.Value>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}"
-                                   Style="{StaticResource BaseTextBlockStyle}"
-                                   Margin="0,0,0,15" />
-                    </DataTemplate>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="11"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#72F1EB" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3CC5C7" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
-        <Style TargetType="ui:SimpleStackPanel">
-            <Setter Property="Spacing"
-                    Value="5" />
+        <Style x:Key="SecondaryButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#121F30" />
+            <Setter Property="Foreground" Value="#C9DDED" />
+            <Setter Property="BorderBrush" Value="#283C53" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="11"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1B2C41" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#40617F" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0E1825" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BrowseButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Background" Value="#162438" />
+            <Setter Property="Foreground" Value="#BCD8E9" />
+            <Setter Property="BorderBrush" Value="#2A3E56" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1F3148" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3E5975" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#101C2C" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Navigation tab item -->
+        <Style x:Key="NavTabItemStyle" TargetType="{x:Type TabItem}">
+            <Setter Property="Foreground" Value="#93A8BF" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TabItem}">
+                        <Grid Background="Transparent">
+                            <Border x:Name="NavBorder"
+                                    Background="Transparent"
+                                    CornerRadius="11"
+                                    Padding="14,12">
+                                <ContentPresenter ContentSource="Header"
+                                                  RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="SelectedAccent"
+                                    Width="3"
+                                    Margin="0,9,0,9"
+                                    HorizontalAlignment="Left"
+                                    CornerRadius="2"
+                                    Background="#5FE7E2"
+                                    Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="NavBorder" Property="Background" Value="#111F31" />
+                                <Setter Property="Foreground" Value="#D2E4F4" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="NavBorder" Property="Background" Value="#17283B" />
+                                <Setter Property="Foreground" Value="#F2FBFF" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="SelectedAccent" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Left sidebar with navigation, brand image and version -->
+        <Style x:Key="NavTabControlStyle" TargetType="{x:Type TabControl}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="TabStripPlacement" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TabControl}">
+                        <Grid KeyboardNavigation.TabNavigation="Local">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="232" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Background="#0A111C"
+                                    BorderBrush="#182438"
+                                    BorderThickness="0,0,1,0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Height="154" ClipToBounds="True">
+                                        <Image Source="/il2cppdumper_v3.0.2.png"
+                                               Stretch="UniformToFill"
+                                               Opacity="0.78"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Border>
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                    <GradientStop Color="#00101826" Offset="0" />
+                                                    <GradientStop Color="#B30A111C" Offset="0.55" />
+                                                    <GradientStop Color="#FF0A111C" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                        <StackPanel Margin="18,0,16,15" VerticalAlignment="Bottom">
+                                            <TextBlock Text="AOV DUMPER"
+                                                       Foreground="#7BE7F2"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="Il2CppDumper"
+                                                       Foreground="#F5FAFF"
+                                                       FontSize="23"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,3,0,0" />
+                                            <TextBlock Text="GUI by BaoNguyen"
+                                                       Foreground="#8FA4BB"
+                                                       FontSize="11.5"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Grid.Row="1" Margin="14,20,14,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="ĐIỀU HƯỚNG"
+                                                   Foreground="#5C728B"
+                                                   FontSize="10.5"
+                                                   FontWeight="SemiBold"
+                                                   Margin="8,0,0,10" />
+                                        <ItemsPresenter Grid.Row="1" />
+                                    </Grid>
+
+                                    <Border Grid.Row="3"
+                                            Margin="14,0,14,16"
+                                            Background="#101C2D"
+                                            BorderBrush="#1C2D42"
+                                            BorderThickness="1"
+                                            CornerRadius="14"
+                                            Padding="14,12">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="7"
+                                                         Height="7"
+                                                         Fill="#47E0A0"
+                                                         Margin="0,0,8,0"
+                                                         VerticalAlignment="Center" />
+                                                <TextBlock Text="Sẵn sàng"
+                                                           Foreground="#B9CCDF"
+                                                           FontSize="11.5" />
+                                            </StackPanel>
+                                            <TextBlock Text="APK · XAPK · APKS · APKM"
+                                                       Foreground="#6C839B"
+                                                       FontSize="10.5"
+                                                       Margin="0,8,0,0" />
+                                            <TextBlock Text="{Binding Path=VersionText, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                       Foreground="#6C839B"
+                                                       FontSize="10.5"
+                                                       Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="1" Background="#0A1019">
+                                <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                  ContentSource="SelectedContent"
+                                                  Margin="30,24,30,22" />
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
-    <Grid>
-        <Grid HorizontalAlignment="Right"
-              VerticalAlignment="Top"
-              ZIndex="1"
-              Margin="0,10,10,0">
-            <TextBlock x:Name="versionTxt"
-                       Text="v1.0.0"
-                       Style="{StaticResource BodyTextBlockStyle}" />
-        </Grid>
 
-        <TabControl Style="{StaticResource TabControlPivotStyle}">
-            <TabItem Header="Main">
-                <Grid Margin="0,5,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="auto" />
-                        <RowDefinition Height="auto" />
-                        <RowDefinition Height="60" />
-                        <RowDefinition MinHeight="150" />
-                    </Grid.RowDefinitions>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="35" />
-                            <RowDefinition Height="5" />
-                            <RowDefinition Height="35" />
-                            <RowDefinition Height="5" />
-                            <RowDefinition Height="35" />
-                            <RowDefinition Height="5" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="5" />
-                            <ColumnDefinition Width="481*" />
-                            <ColumnDefinition Width="5" />
-                            <ColumnDefinition Width="110" />
-                        </Grid.ColumnDefinitions>
-                        <!-- Executable file -->
-                        <TextBlock Margin="0,5,0,0"
-                                   Text="Executable file:"
-                                   Style="{StaticResource BodyTextBlockStyle}"
-                                   FontWeight="Bold" />
-                        <TextBox x:Name="binFileTxtBox"
-                                 Grid.Column="2"
-                                 TextChanged="binFileTxtBox_TextChanged" 
-                                 AllowDrop="True"
-                                 Tag="bin"
-                                 PreviewDragLeave="OnDragLeave"
-                                 PreviewDragOver="OnDragOver"
-                                 PreviewDrop="OnDrop" />
-                        <Button x:Name="selBinFile"
-                                AllowDrop="True"
-                                Grid.Column="4"
-                                Content="Select"
-                                HorizontalContentAlignment="Center"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                Click="selBinFile_Click"
-                                Tag="bin"
-                                DragLeave="OnDragLeave"
-                                DragOver="OnDragOver"
-                                Drop="OnDrop" />
-                        <!-- global-metadata.dat -->
-                        <TextBlock  Margin="0,5,0,0"
-                                    Grid.Row="2"
-                                    Text="global-metadata.dat:"
-                                    Style="{StaticResource BodyTextBlockStyle}"
-                                    FontWeight="Bold" />
-                        <TextBox x:Name="datFileTxtBox"
-                                 Grid.Row="2"
-                                 Grid.Column="2"
-                                 TextChanged="datFileTxtBox_TextChanged"
-                                 Tag="dat"
-                                 PreviewDragLeave="OnDragLeave"
-                                 PreviewDragOver="OnDragOver"
-                                 PreviewDrop="OnDrop" />
-                        <Button x:Name="selDatFile"
-                                AllowDrop="True"
-                                Grid.Row="2"
-                                Grid.Column="4"
-                                Content="Select"
-                                HorizontalContentAlignment="Center"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                Click="selDatFile_Click"
-                                Tag="dat"
-                                DragLeave="OnDragLeave"
-                                DragOver="OnDragOver"
-                                Drop="OnDrop" />
-                        <!-- Output directory -->
-                        <TextBlock  Margin="0,5,0,0"
-                                    Grid.Row="4"
-                                    Text="Output directory:"
-                                    Style="{StaticResource BodyTextBlockStyle}" />
-                        <TextBox x:Name="outputTxtBox"
-                                 Grid.Row="4"
-                                 Grid.Column="2"
-                                 TextChanged="outputTxtBox_TextChanged"
-                                 Tag="folder"
-                                 PreviewDragLeave="OnDragLeave"
-                                 PreviewDragOver="OnDragOver"
-                                 PreviewDrop="OnDrop" />
-                        <Button x:Name="selOutDir"
-                                AllowDrop="True"
-                                Grid.Row="4"
-                                Grid.Column="4"
-                                Content="Select"
-                                HorizontalContentAlignment="Center"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                Click="selOutDir_Click"
-                                Tag="folder"
-                                DragLeave="OnDragLeave"
-                                DragOver="OnDragOver"
-                                Drop="OnDrop" />
-                    </Grid>
-                    <Grid Grid.Row="1">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="35" />
-                            </Grid.RowDefinitions>
+    <TabControl Style="{StaticResource NavTabControlStyle}">
+        <TabControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Vertical" />
+            </ItemsPanelTemplate>
+        </TabControl.ItemsPanel>
+
+        <!-- ============================= DUMP ============================= -->
+        <TabItem Style="{StaticResource NavTabItemStyle}"
+                 AutomationProperties.Name="Dump">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               Text="&#xE896;"
+                               FontSize="15"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="Dump"
+                               Margin="11,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Page heading -->
+                <Grid Grid.Row="0" Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="IL2CPP DUMPER"
+                                   Foreground="#5FE7E2"
+                                   FontSize="11"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="Dump APK / XAPK"
+                                   Foreground="#F3F9FF"
+                                   FontSize="26"
+                                   FontWeight="SemiBold"
+                                   Margin="0,7,0,0" />
+                        <TextBlock Text="Chọn gói game hoặc kéo-thả vào nút Bắt đầu Dump. Tool tự tìm libil2cpp.so và global-metadata.dat."
+                                   Foreground="#95AAC1"
+                                   FontSize="12.5"
+                                   Margin="0,8,0,0"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            Margin="16,3,0,0"
+                            VerticalAlignment="Top"
+                            Background="#0F2633"
+                            BorderBrush="#1D4A5B"
+                            BorderThickness="1"
+                            CornerRadius="13"
+                            Padding="12,7">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="6"
+                                     Height="6"
+                                     Fill="#57E5B2"
+                                     Margin="0,0,7,0"
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="APK · XAPK · APKS"
+                                       Foreground="#A8EEF3"
+                                       FontSize="11"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Input card -->
+                <Border Grid.Row="1" Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,15">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="100*" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="145" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="100*" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="140*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock  Margin="0,5,0,0"
-                                        Text="CodeRegistration:" />
-                            <TextBox x:Name="codeRegistrationTxtBox"
-                                     Grid.Column="2" />
-                            <TextBlock  Margin="0,5,0,0"
-                                        Grid.Column="4"
-                                        Text="MetadataRegistration:" />
-                            <TextBox x:Name="metadataRegistrationTxtBox"
-                                     Grid.Column="6" />
-                            <TextBlock  Margin="0,5,0,0"
-                                        Grid.Column="8"
-                                        Text="Android arch:" />
-                            <ComboBox x:Name="androArch"
-                                      Grid.Column="10"
-                                      HorizontalContentAlignment="Center"
-                                      HorizontalAlignment="Stretch"
-                                      VerticalAlignment="Stretch">
+                            <Border Width="28"
+                                    Height="28"
+                                    Background="#102C3A"
+                                    BorderBrush="#1D4A5B"
+                                    BorderThickness="1"
+                                    CornerRadius="9">
+                                <TextBlock Text="1"
+                                           Foreground="#7FE9EF"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1"
+                                        Margin="11,0,0,0"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="Nguồn dữ liệu"
+                                           Foreground="#F2F8FF"
+                                           FontSize="14.5"
+                                           FontWeight="SemiBold" />
+                                <TextBlock x:Name="sourceHintText"
+                                           Text="Chọn gói APK/XAPK hoặc cặp libil2cpp.so + global-metadata.dat"
+                                           Foreground="#7E95AD"
+                                           FontSize="11.5"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Border Grid.Column="2"
+                                    Background="#121E2E"
+                                    CornerRadius="10"
+                                    Padding="10,5"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="Kéo-thả để nạp nhanh"
+                                           Foreground="#7D93A9"
+                                           FontSize="10.5" />
+                            </Border>
+                        </Grid>
 
-                                <ComboBoxItem Tag="default">Default</ComboBoxItem>
+                        <!-- Binary / APK -->
+                        <TextBlock Text="Binary / APK"
+                                   Style="{StaticResource FieldLabelStyle}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource FieldBorderStyle}">
+                                <TextBox x:Name="binFileTxtBox"
+                                         Style="{StaticResource FieldTextBoxStyle}"
+                                         AutomationProperties.Name="Binary / APK"
+                                         TextChanged="binFileTxtBox_TextChanged"
+                                         AllowDrop="True"
+                                         Tag="bin"
+                                         PreviewDragLeave="OnDragLeave"
+                                         PreviewDragOver="OnDragOver"
+                                         PreviewDrop="OnDrop" />
+                            </Border>
+                            <Button x:Name="selBinFile"
+                                    Grid.Column="2"
+                                    Width="88"
+                                    Style="{StaticResource BrowseButtonStyle}"
+                                    Content="Chọn file"
+                                    AllowDrop="True"
+                                    Tag="bin"
+                                    Click="selBinFile_Click"
+                                    DragLeave="OnDragLeave"
+                                    DragOver="OnDragOver"
+                                    Drop="OnDrop" />
+                        </Grid>
+
+                        <!-- Metadata + output -->
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="metadataPanel">
+                                <TextBlock Text="global-metadata.dat (thủ công)"
+                                           Style="{StaticResource FieldLabelStyle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource FieldBorderStyle}">
+                                        <TextBox x:Name="datFileTxtBox"
+                                                 Style="{StaticResource FieldTextBoxStyle}"
+                                                 AutomationProperties.Name="global-metadata.dat (dump thủ công)"
+                                                 TextChanged="datFileTxtBox_TextChanged"
+                                                 Tag="dat"
+                                                 PreviewDragLeave="OnDragLeave"
+                                                 PreviewDragOver="OnDragOver"
+                                                 PreviewDrop="OnDrop" />
+                                    </Border>
+                                    <Button x:Name="selDatFile"
+                                            Grid.Column="2"
+                                            Width="72"
+                                            Style="{StaticResource BrowseButtonStyle}"
+                                            Content="Chọn"
+                                            AllowDrop="True"
+                                            Tag="dat"
+                                            Click="selDatFile_Click"
+                                            DragLeave="OnDragLeave"
+                                            DragOver="OnDragOver"
+                                            Drop="OnDrop" />
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="outputPanel" Grid.Column="2">
+                                <TextBlock Text="Thư mục đầu ra"
+                                           Style="{StaticResource FieldLabelStyle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource FieldBorderStyle}">
+                                        <TextBox x:Name="outputTxtBox"
+                                                 Style="{StaticResource FieldTextBoxStyle}"
+                                                 AutomationProperties.Name="Thư mục đầu ra"
+                                                 TextChanged="outputTxtBox_TextChanged"
+                                                 Tag="folder"
+                                                 PreviewDragLeave="OnDragLeave"
+                                                 PreviewDragOver="OnDragOver"
+                                                 PreviewDrop="OnDrop" />
+                                    </Border>
+                                    <Button x:Name="selOutDir"
+                                            Grid.Column="2"
+                                            Width="72"
+                                            Style="{StaticResource BrowseButtonStyle}"
+                                            Content="Chọn"
+                                            AllowDrop="True"
+                                            Tag="folder"
+                                            Click="selOutDir_Click"
+                                            DragLeave="OnDragLeave"
+                                            DragOver="OnDragOver"
+                                            Drop="OnDrop" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Architecture -->
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Android arch"
+                                       Foreground="#CFE0F0"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <ComboBox x:Name="androArch"
+                                      Grid.Column="2"
+                                      Width="186"
+                                      Height="42"
+                                      AutomationProperties.Name="Android arch"
+                                      HorizontalContentAlignment="Left"
+                                      VerticalContentAlignment="Center"
+                                      VerticalAlignment="Center">
+                                <ComboBoxItem Tag="default">Tất cả ABI</ComboBoxItem>
                                 <ComboBoxItem Tag="arm64-v8a">arm64-v8a</ComboBoxItem>
                                 <ComboBoxItem Tag="armeabi-v7a">armeabi-v7a</ComboBoxItem>
                                 <ComboBoxItem Tag="x86_64">x86_64</ComboBoxItem>
                                 <ComboBoxItem Tag="x86">x86</ComboBoxItem>
                             </ComboBox>
+                            <TextBlock Grid.Column="3"
+                                       Text="Mặc định quét mọi ABI. Liên Quân 1.65 dùng arm64-v8a."
+                                       Foreground="#71879F"
+                                       FontSize="11"
+                                       Margin="14,0,0,0"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
                         </Grid>
-                    </Grid>
-                    <Grid Grid.Row="2"
-                          Margin="0,5,0,5">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="175*" />
-                            <ColumnDefinition Width="5" />
-                            <ColumnDefinition Width="521*" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="openFolderBtn"
-                                Content="Output directory"
-                                HorizontalContentAlignment="Center"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                FontSize="16"
-                                Click="openFolderBtn_Click" />
-                        <Button x:Name="startBtn"
-                                AllowDrop="True"
-                                Grid.Column="2"
-                                Content="Start Dump"
-                                HorizontalContentAlignment="Center"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                FontSize="16"
-                                Click="startBtn_Click"
-                                Tag="start"
-                                DragLeave="OnDragLeave"
-                                DragOver="OnDragOver"
-                                Drop="startBtn_Drop" />
-                    </Grid>
-                    <Grid Grid.Row="3"
-                          Margin="0,0,0,10">
-                        <RichTextBox x:Name="LogBox"
-                                     Background="{x:Null}"
-                                     Block.LineHeight="1"
-                                     FontFamily="Consolas"
-                                     FontSize="13"
-                                     IsDocumentEnabled="True"
-                                     IsReadOnly="True"
-                                     IsUndoEnabled="False"
-                                     SpellCheck.IsEnabled="False"
-                                     TextChanged="LogBox_TextChanged">
-                            <RichTextBox.Resources>
-                                <Style TargetType="Hyperlink">
-                                    <Setter Property="Foreground"
-                                            Value="#FF3CA6FF" />
-                                </Style>
-                            </RichTextBox.Resources>
-                        </RichTextBox>
-                    </Grid>
-                </Grid>
-            </TabItem>
-            <TabItem Header="Settings">
-                <Grid>
+
+                        <!-- Manual registrations -->
+                        <Expander x:Name="manualOptionsExpander"
+                                  Margin="0,12,0,0"
+                                  IsExpanded="False"
+                                  Foreground="#8CA2B9"
+                                  FontSize="11.5">
+                            <Expander.Header>
+                                <TextBlock Text="Tùy chọn thủ công — CodeRegistration / MetadataRegistration"
+                                           Foreground="#8CA2B9"
+                                           FontSize="11.5" />
+                            </Expander.Header>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="CodeRegistration"
+                                               Style="{StaticResource FieldLabelStyle}" />
+                                    <Border Style="{StaticResource FieldBorderStyle}">
+                                        <TextBox x:Name="codeRegistrationTxtBox"
+                                                 Style="{StaticResource FieldTextBoxStyle}" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="MetadataRegistration"
+                                               Style="{StaticResource FieldLabelStyle}" />
+                                    <Border Style="{StaticResource FieldBorderStyle}">
+                                        <TextBox x:Name="metadataRegistrationTxtBox"
+                                                 Style="{StaticResource FieldTextBoxStyle}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- Actions -->
+                <Grid Grid.Row="2" Margin="0,14,0,14">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="349*" />
-                        <ColumnDefinition Width="351*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Button x:Name="openFolderBtn"
+                            AutomationProperties.Name="Mở thư mục đầu ra"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="openFolderBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       Text="&#xE8B7;"
+                                       FontSize="15"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="Mở thư mục đầu ra"
+                                       Margin="9,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Grid.Column="1"
+                               Text="Kéo-thả APK/XAPK vào nút bên phải để dump ngay"
+                               Foreground="#667C94"
+                               FontSize="11"
+                               Margin="12,0,14,0"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="startBtn"
+                            Grid.Column="2"
+                            Width="238"
+                            AutomationProperties.Name="Bắt đầu Dump"
+                            ToolTip="Kéo-thả APK/XAPK vào đây để dump ngay"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            AllowDrop="True"
+                            Tag="start"
+                            Click="startBtn_Click"
+                            DragLeave="OnDragLeave"
+                            DragOver="OnDragOver"
+                            Drop="startBtn_Drop">
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       Text="&#xE768;"
+                                       FontSize="14"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="startBtnText"
+                                       Text="Bắt đầu Dump"
+                                       Margin="10,0,0,0"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- Log card -->
+                <Border Grid.Row="3"
+                        Style="{StaticResource CardStyle}"
+                        Padding="0"
+                        MinHeight="130">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="130" />
-                            <RowDefinition Height="272*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <HeaderedContentControl Header="General"
-                                                Margin="0,5,0,28"
-                                                Grid.RowSpan="2">
-                            <ui:SimpleStackPanel>
-                                <CheckBox x:Name="updateChkBox"
-                                          Content="Check for updates" />
-                                <CheckBox x:Name="autoSetDirCheck"
-                                          Content="Auto set output directory" />
-                            </ui:SimpleStackPanel>
-                        </HeaderedContentControl>
-
-                        <HeaderedContentControl Header="Dumping"
-                                                Margin="0,5,0,28"
-                                                Grid.Row="1">
-                            <ui:SimpleStackPanel>
-                                <CheckBox x:Name="extBinaryChkBox"
-                                          Content="Extract binary file" />
-                                <CheckBox x:Name="extDatChkBox"
-                                          Content="Extract global-metadata.dat" />
-                            </ui:SimpleStackPanel>
-                        </HeaderedContentControl>
+                        <Grid Margin="20,13,20,11">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           Text="&#xE8A5;"
+                                           FontSize="14"
+                                           Foreground="#68DDE6"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Nhật ký"
+                                           Foreground="#E9F3FC"
+                                           FontSize="13.5"
+                                           FontWeight="SemiBold"
+                                           Margin="9,0,0,0"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Ellipse x:Name="statusDot"
+                                         Width="7"
+                                         Height="7"
+                                         Fill="#47E0A0"
+                                         Margin="0,0,7,0" />
+                                <TextBlock x:Name="statusTxt"
+                                           Text="Sẵn sàng"
+                                           Foreground="#8FA9C0"
+                                           FontSize="11" />
+                            </StackPanel>
+                        </Grid>
+                        <Border Grid.Row="1"
+                                Background="#09111B"
+                                BorderBrush="#1A293C"
+                                BorderThickness="0,1,0,0"
+                                CornerRadius="0,0,16,16"
+                                Padding="6,4,4,6">
+                            <RichTextBox x:Name="LogBox"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="#C4D3E3"
+                                         Block.LineHeight="19"
+                                         FontFamily="Consolas"
+                                         FontSize="12"
+                                         Padding="10,5"
+                                         IsDocumentEnabled="True"
+                                         IsReadOnly="True"
+                                         IsUndoEnabled="False"
+                                         SpellCheck.IsEnabled="False"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         VerticalScrollBarVisibility="Auto"
+                                         TextChanged="LogBox_TextChanged">
+                                <RichTextBox.Resources>
+                                    <Style TargetType="Hyperlink">
+                                        <Setter Property="Foreground" Value="#63E6EE" />
+                                    </Style>
+                                </RichTextBox.Resources>
+                            </RichTextBox>
+                        </Border>
                     </Grid>
-                    <HeaderedContentControl Header="Auto copy script files"
-                                            Grid.Column="1">
-                        <ui:SimpleStackPanel>
-                            <CheckBox x:Name="ghidraChkBox"
-                                      Content="ghidra.py" />
-                            <CheckBox x:Name="ghidraWasmChkBox"
-                                      Content="ghidra_wasm.py" />
-                            <CheckBox x:Name="ghidraWithStructChkBox"
-                                      Content="ghidra_with_struct.py" />
-                            <CheckBox x:Name="hopperPy3ChkBox"
-                                      Content="hopper-py3.py" />
-                            <CheckBox x:Name="idaChkBox"
-                                      Content="ida.py" />
-                            <CheckBox x:Name="idaPy3ChkBox"
-                                      Content="ida_py3.py" />
-                            <CheckBox x:Name="idaStructChkBox"
-                                      Content="ida_with_struct.py" />
-                            <CheckBox x:Name="idaStructPy3ChkBox"
-                                      Content="ida_with_struct_py3.py" />
-                            <CheckBox x:Name="headerToBinjaChkBox"
-                                      Content="il2cpp_header_to_binja.py" />
-                            <CheckBox x:Name="headerToGhidraChkBox"
-                                      Content="il2cpp_header_to_ghidra.py" />
-                        </ui:SimpleStackPanel>
-                    </HeaderedContentControl>
+                </Border>
+            </Grid>
+        </TabItem>
 
-                </Grid>
-            </TabItem>
-            <TabItem Header="About">
-                <ui:SimpleStackPanel>
-                    <TextBlock Text="Copyright © 2026 BaoNguyen" FontWeight="Bold" />
-                    <TextBlock Text="AndnixSH (GUI design)&#x0a;&#x0a;Perfare (Il2CppDumper)&#x0a;&#x0a;djkaty (Helped me fixing an issue and I used some codes from her's Il2CppInspector)&#x0a;&#x0a;T5ive (Using some of his codes)&#x0a;" />
-                    <TextBlock Text="Source code:" />
-                    <TextBlock HorizontalAlignment="Left">
-                       
-            <Hyperlink NavigateUri="https://github.com/quangbaong/AOV_APK"
-                        RequestNavigate="Hyperlink_RequestNavigate">
-                https://github.com/quangbaong/AOV_APK
-            </Hyperlink>
-                    </TextBlock>
-                </ui:SimpleStackPanel>
-            </TabItem>
-        </TabControl>
-    </Grid>
+        <!-- ============================= SETTINGS ============================= -->
+        <TabItem Style="{StaticResource NavTabItemStyle}"
+                 AutomationProperties.Name="Cài đặt">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               Text="&#xE713;"
+                               FontSize="15"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="Cài đặt"
+                               Margin="11,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="CÀI ĐẶT"
+                               Foreground="#5FE7E2"
+                               FontSize="11"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="Tùy chỉnh cách dump"
+                               Foreground="#F3F9FF"
+                               FontSize="26"
+                               FontWeight="SemiBold"
+                               Margin="0,7,0,0" />
+                    <TextBlock Text="Các tùy chọn được lưu lại cho lần mở tiếp theo."
+                               Foreground="#95AAC1"
+                               FontSize="12.5"
+                               Margin="0,8,0,22" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="16" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Border Style="{StaticResource CardStyle}" Padding="22,18,22,20">
+                            <StackPanel>
+                                <TextBlock Text="Chung"
+                                           Foreground="#F2F8FF"
+                                           FontSize="15"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Hành vi khi mở ứng dụng"
+                                           Foreground="#7F95AD"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,15" />
+                                <CheckBox x:Name="updateChkBox"
+                                          Content="Kiểm tra bản cập nhật khi khởi động"
+                                          Foreground="#D7E4F2"
+                                          Margin="0,0,0,13" />
+                                <CheckBox x:Name="autoSetDirCheck"
+                                          Content="Tự đặt thư mục đầu ra theo file nguồn"
+                                          Foreground="#D7E4F2" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2"
+                                Style="{StaticResource CardStyle}"
+                                Padding="22,18,22,20">
+                            <StackPanel>
+                                <TextBlock Text="Dump"
+                                           Foreground="#F2F8FF"
+                                           FontSize="15"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Tệp đầu vào được sao chép thêm vào thư mục kết quả"
+                                           Foreground="#7F95AD"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,15"
+                                           TextWrapping="Wrap" />
+                                <CheckBox x:Name="extBinaryChkBox"
+                                          Content="Sao chép libil2cpp.so"
+                                          Foreground="#D7E4F2"
+                                          Margin="0,0,0,13" />
+                                <CheckBox x:Name="extDatChkBox"
+                                          Content="Sao chép global-metadata.dat"
+                                          Foreground="#D7E4F2" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="2"
+                                Grid.ColumnSpan="3"
+                                Style="{StaticResource CardStyle}"
+                                Padding="22,18,22,20">
+                            <StackPanel>
+                                <TextBlock Text="Tự động chép script"
+                                           Foreground="#F2F8FF"
+                                           FontSize="15"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Các script import cho IDA, Ghidra, Binary Ninja và Hopper sẽ được chép vào thư mục dump."
+                                           Foreground="#7F95AD"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,14"
+                                           TextWrapping="Wrap" />
+                                <UniformGrid Columns="2">
+                                    <CheckBox x:Name="ghidraChkBox" Content="ghidra.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="ghidraWasmChkBox" Content="ghidra__wasm.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="ghidraWithStructChkBox" Content="ghidra__with__struct.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="hopperPy3ChkBox" Content="hopper-py3.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="idaChkBox" Content="ida.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="idaPy3ChkBox" Content="ida__py3.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="idaStructChkBox" Content="ida__with__struct.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="idaStructPy3ChkBox" Content="ida__with__struct__py3.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="headerToBinjaChkBox" Content="il2cpp__header__to__binja.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                    <CheckBox x:Name="headerToGhidraChkBox" Content="il2cpp__header__to__ghidra.py" Foreground="#D7E4F2" Margin="0,0,0,12" />
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ============================= ABOUT ============================= -->
+        <TabItem Style="{StaticResource NavTabItemStyle}"
+                 AutomationProperties.Name="Giới thiệu">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               Text="&#xE946;"
+                               FontSize="15"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="Giới thiệu"
+                               Margin="11,0,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="GIỚI THIỆU"
+                               Foreground="#5FE7E2"
+                               FontSize="11"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="Về công cụ này"
+                               Foreground="#F3F9FF"
+                               FontSize="26"
+                               FontWeight="SemiBold"
+                               Margin="0,7,0,0" />
+                    <TextBlock Text="Il2CppDumper GUI — bản tùy biến cho Liên Quân Mobile."
+                               Foreground="#95AAC1"
+                               FontSize="12.5"
+                               Margin="0,8,0,22" />
+
+                    <Border Style="{StaticResource CardStyle}" Padding="24,22,24,22">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="74"
+                                    Height="74"
+                                    CornerRadius="20"
+                                    VerticalAlignment="Top">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#5FE7E2" Offset="0" />
+                                        <GradientStop Color="#2B85C7" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           Text="&#xE896;"
+                                           FontSize="30"
+                                           Foreground="#07141D"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="20,0,0,0">
+                                <TextBlock Text="AOV Dumper"
+                                           Foreground="#F4FAFF"
+                                           FontSize="23"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Il2CppDumper GUI · BaoNguyen"
+                                           Foreground="#80DDE7"
+                                           FontSize="12"
+                                           Margin="0,4,0,0" />
+                                <TextBlock Text="Dump IL2CPP trực tiếp từ APK, XAPK hoặc APKS. Icon và metadata được xử lý trong bộ nhớ; DLL sinh ra là stub để xem cấu trúc và địa chỉ."
+                                           Foreground="#9DB2C8"
+                                           FontSize="12"
+                                           LineHeight="19"
+                                           TextWrapping="Wrap"
+                                           Margin="0,10,0,0" />
+                                <WrapPanel Margin="0,13,0,0">
+                                    <Border Background="#102432" CornerRadius="9" Padding="10,5" Margin="0,0,8,6">
+                                        <TextBlock Text="APK / XAPK" Foreground="#8CE6EE" FontSize="10.5" FontWeight="SemiBold" />
+                                    </Border>
+                                    <Border Background="#102432" CornerRadius="9" Padding="10,5" Margin="0,0,8,6">
+                                        <TextBlock Text="7z / Oodle" Foreground="#8CE6EE" FontSize="10.5" FontWeight="SemiBold" />
+                                    </Border>
+                                    <Border Background="#102432" CornerRadius="9" Padding="10,5" Margin="0,0,8,6">
+                                        <TextBlock Text="Metadata v29" Foreground="#8CE6EE" FontSize="10.5" FontWeight="SemiBold" />
+                                    </Border>
+                                    <Border Background="#102432" CornerRadius="9" Padding="10,5" Margin="0,0,8,6">
+                                        <TextBlock Text="IDA · Ghidra · Hopper" Foreground="#8CE6EE" FontSize="10.5" FontWeight="SemiBold" />
+                                    </Border>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CardStyle}" Padding="22,18,22,20">
+                            <StackPanel>
+                                <TextBlock Text="Tác giả &amp; cảm ơn"
+                                           Foreground="#F2F8FF"
+                                           FontSize="14.5"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="BaoNguyen" Foreground="#E1EDF8" FontSize="12.5" Margin="0,14,0,0" />
+                                <TextBlock Text="Tùy biến AOV &amp; phân phối bản GUI"
+                                           Foreground="#7F95AD"
+                                           FontSize="11"
+                                           Margin="0,2,0,9" />
+                                <TextBlock Text="Perfare — Il2CppDumper" Foreground="#D7E4F2" FontSize="12" Margin="0,0,0,6" />
+                                <TextBlock Text="AndnixSH — GUI design" Foreground="#D7E4F2" FontSize="12" Margin="0,0,0,6" />
+                                <TextBlock Text="djkaty — Il2CppInspector &amp; hỗ trợ kỹ thuật" Foreground="#D7E4F2" FontSize="12" Margin="0,0,0,6" />
+                                <TextBlock Text="T5ive — Đóng góp mã nguồn" Foreground="#D7E4F2" FontSize="12" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CardStyle}" Padding="22,18,22,20">
+                            <StackPanel>
+                                <TextBlock Text="Liên kết"
+                                           Foreground="#F2F8FF"
+                                           FontSize="14.5"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Margin="0,14,0,0">
+                                    <Hyperlink NavigateUri="https://github.com/quangbaong/AOV_APK"
+                                               RequestNavigate="Hyperlink_RequestNavigate"
+                                               Foreground="#63E6EE">github.com/quangbaong/AOV_APK</Hyperlink>
+                                </TextBlock>
+                                <TextBlock Margin="0,9,0,0">
+                                    <Hyperlink NavigateUri="https://github.com/Perfare/Il2CppDumper"
+                                               RequestNavigate="Hyperlink_RequestNavigate"
+                                               Foreground="#63E6EE">github.com/Perfare/Il2CppDumper</Hyperlink>
+                                </TextBlock>
+                                <TextBlock Margin="0,9,0,0">
+                                    <Hyperlink NavigateUri="https://github.com/AndnixSH/Il2CppDumper-GUI"
+                                               RequestNavigate="Hyperlink_RequestNavigate"
+                                               Foreground="#63E6EE">github.com/AndnixSH/Il2CppDumper-GUI</Hyperlink>
+                                </TextBlock>
+                                <TextBlock Text="Giấy phép và credits của công cụ nằm trong Source/tools và Il2CppDumper_GUI."
+                                           Foreground="#71879F"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBlock Text="Repo không chứa dữ liệu game hoặc kết quả dump. DummyDll là stub phục vụ phân tích; mã native vẫn nằm trong libil2cpp.so."
+                               Foreground="#667C94"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,18,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
 </Window>
